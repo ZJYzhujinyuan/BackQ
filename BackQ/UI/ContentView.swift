@@ -30,6 +30,7 @@ struct ContentView: View {
             Image(nsImage: NSImage(named: "LogoMark") ?? NSImage())
                 .resizable()
                 .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(lang.string("app.title"))
                     .font(.title2).bold()

@@ -96,12 +96,14 @@ xcodebuild -project BackQ.xcodeproj -scheme BackQ -configuration Release build
 python3 Scripts/generate-localizations.py
 ```
 
-重新生成图标（可选）：
+重新生成图标（程序化、符合 Apple 图标规范）：
 
 ```bash
-swift Scripts/make-icon.swift design/logo-source.png design/icon-1024.png
+swift Scripts/make-icon.swift -- design/icon-1024.png design/layers
 # 随后用 sips / iconutil 生成 AppIcon.icns（见 design/AppIcon.iconset）
 ```
+
+图标遵循《Apple App 图标 AI 设计规范》（HIG 2026-10-28）：交付**全幅、未遮罩、硬边的分层扁平图形**——背景层与前景组见 `design/layers/`，可直接导入 Icon Composer；圆角遮罩与液态玻璃高光/折射由**系统**渲染，素材不烘焙任何光效。母题为两个实心圆角矩形重叠构成的键帽（深度靠不透明度），加品牌助记符“Q”的字体轮廓；三个中性色，通过 32px 与单色可辨自检。
 
 ## 项目结构
 
