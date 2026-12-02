@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (2026-12-03)
+
+- 行为修正：关闭窗口现在**仅隐藏窗口**，⌘Q 接管在后台继续（仍无常驻菜单栏）；完全退出用 ⌘Q 或 Dock 右键→退出，点 Dock 图标或再次启动即恢复窗口。
+- 16 语言的关窗提示文案同步更新。
+
+- Behavior fix: closing the window now **only hides it**; ⌘Q interception continues in the background (still no menu-bar residency). Quit fully with ⌘Q or Dock → Quit; reopen via Dock click or relaunch.
+- Close-window hint updated in all 16 languages.
+
 ## 0.1.0 (2026-12-02)
 
 首个公开版本 / First public release.
