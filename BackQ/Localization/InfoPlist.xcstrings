@@ -1,107 +1,143 @@
 {
-  "sourceLanguage": "en",
-  "strings": {
-    "CFBundleDisplayName": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还我快捷键"
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "還我快捷鍵"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BackQ"
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还我快捷键"
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BackQ"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "還我快捷鍵"
+          }
+        }
+      }
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "BackQ"
+          }
+        }
+      }
+    },
+    "NSAppleEventsUsageDescription" : {
+      "comment" : "Privacy - AppleEvents Sending Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "BackQ sends a standard quit request to the frontmost app when you press ⌘Q. 按下 ⌘Q 时向前台应用发送标准退出请求。"
+          }
+        }
+      }
+    },
+    "NSHumanReadableCopyright" : {
+      "comment" : "Copyright (human-readable)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "MIT License. Copyright © 2026 Julian and BackQ contributors."
           }
         }
       }
     }
   },
-  "version": "1.0"
+  "version" : "1.0"
 }
