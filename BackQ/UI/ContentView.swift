@@ -213,6 +213,33 @@ struct ContentView: View {
             if let error = loginItem.errorMessage {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
+
+            Divider().opacity(0.4)
+
+            Toggle(lang.string("settings.statusBar"), isOn: $model.showStatusBar)
+                .toggleStyle(.switch)
+            Text(lang.string("settings.statusBarHint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Divider().opacity(0.4)
+
+            Toggle(lang.string("settings.quitGuard"), isOn: $model.quitGuardEnabled)
+                .toggleStyle(.switch)
+            Text(lang.string("settings.quitGuardHint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Divider().opacity(0.4)
+
+            HStack {
+                Spacer()
+                Button(lang.string("action.quitApp")) {
+                    NSApp.terminate(nil)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.red)
+            }
         }
     }
 

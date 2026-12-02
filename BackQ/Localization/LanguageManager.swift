@@ -40,6 +40,10 @@ final class LanguageManager: ObservableObject {
             resolve()
         }
     }
+
+    /// Shared instance so the AppDelegate / status bar controller follow the
+    /// same language the main window uses.
+    static let shared = LanguageManager()
     @Published private(set) var effectiveCode: String = "en"
     @Published private(set) var locale: Locale = Locale(identifier: "en")
     @Published private(set) var layoutDirection: LayoutDirection = .leftToRight

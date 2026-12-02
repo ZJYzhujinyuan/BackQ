@@ -22,6 +22,10 @@ final class EventTapController {
         /// Exclusion set in global mode, inclusion set in list mode.
         var bundleIDs: Set<String> = []
         var protectedBundleIDs: Set<String> = []
+        /// Our own bundle ID, so ⌘Q can optionally be blocked for BackQ itself.
+        var selfBundleID: String = Bundle.main.bundleIdentifier ?? "com.julian.backq"
+        /// "⌘Q never quits BackQ" guard. Off by default.
+        var blockSelfQuit: Bool = false
     }
 
     enum State {
@@ -32,6 +36,9 @@ final class EventTapController {
 
     /// Called on the tap thread with the pid of the app whose ⌘Q was swallowed.
     var onIntercept: ((pid_t) -> Void)?
+    /// Called on the tap thread when ⌘Q was blocked because the target is BackQ
+    /// itself and the "⌘Q never quits BackQ" guard is on.
+    var onSelfQuitBlocked: (() -> Void)?
     /// Always called on the main thread.
     var onStateChange: ((State) -> Void)?
 
@@ -165,6 +172,18 @@ final class EventTapController {
               let bundleID = front.bundleIdentifier else {
             return Unmanaged.passUnretained(event)
         }
+
+        // Optional guard: ⌘Q must not quit BackQ itself. Applies only while
+        // BackQ is frontmost (window open); when the guard is off, the event
+        // passes through and the system quits the app as usual.
+        if bundleID == cfg.selfBundleID {
+            if cfg.blockSelfQuit {
+                onSelfQuitBlocked?()
+                return nil
+            }
+            return Unmanaged.passUnretained(event)
+        }
+
         if cfg.protectedBundleIDs.contains(bundleID) {
             return Unmanaged.passUnretained(event)
         }

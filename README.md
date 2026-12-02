@@ -31,7 +31,9 @@
 - **16 语言界面**：简体中文、繁體中文、English、日本語、한국어、Français、Deutsch、Español、Português (Brasil)、Italiano、Русский、العربية（RTL 镜像）、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe。默认跟随系统显示语言（zh-TW/zh-HK/zh-MO 自动归一为繁体），也可在应用内手动切换，**即时生效、无需重启**。
 - **液态玻璃（Liquid Glass）界面** 与 Q 键帽图标。
 - **可选开机自启**（默认关闭，完全由你决定）。
-- **无常驻菜单栏**：关闭窗口仅隐藏，接管在后台继续（Dock 图标保留）；完全退出用 ⌘Q 或 Dock 右键→退出，点 Dock 图标即恢复窗口；总开关关闭时 `⌘Q` 立即恢复系统原行为。
+- **关窗后不占 Dock**：关闭窗口即隐藏，Dock 图标消失，`⌘Q` 接管在后台继续；从访达/启动台再次打开即恢复窗口。总开关关闭时 `⌘Q` 立即恢复系统原行为。
+- **可选菜单栏状态图标**（默认关闭）：显示接管状态，并提供显示主窗口、暂停/继续、退出的快捷入口。
+- **可选「⌘Q 不退出本程序」**（默认关闭）：防止误按 `⌘Q` 或习惯性退出让接管悄悄停摆；退出用界面按钮或菜单栏菜单。
 
 ## 工作原理
 
@@ -141,7 +143,7 @@ BackQ/
 - Intercepts **only** the exact `⌘Q` combination via the public `CGEventTap` API, then calls `NSRunningApplication.terminate()`. Each app's own save/confirm dialogs are preserved; nothing is ever force-quit.
 - Two scopes: all apps (default, with exclusions) or a managed list (WeChat/QQ preset; add any running app). BackQ itself and system processes are never intercepted.
 - **16 languages**, follow-system by default, instant in-app switching, Arabic RTL.
-- Liquid Glass UI, Q-keycap icon, no menu-bar residency, optional launch-at-login (off by default). Closing the window hides it while interception continues in the background; quit fully with ⌘Q or Dock → Quit, reopen via the Dock icon.
+- Liquid Glass UI, Q-keycap icon, optional launch-at-login (off by default). Closing the window removes BackQ from the Dock while interception keeps running; reopen from Finder/Launchpad, or from the optional menu bar status icon (also off by default), which adds show-window / pause / quit actions and an optional "⌘Q never quits BackQ" guard.
 - **Fully offline**: zero network APIs, no telemetry, no uploads. Not a keylogger — the tap inspects one key combination and nothing else; the session log lives in memory only.
 - No process injection, no file modification of other apps, no SIP changes, no private APIs.
 

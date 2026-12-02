@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 (2026-12-03)
+
+- 关窗后**不再保留在 Dock**：窗口隐藏、Dock 图标消失、⌘Q 接管继续在后台运行；从访达/启动台再次打开或点菜单栏图标即恢复窗口。
+- 新增**菜单栏状态图标**（默认关闭）：显示「接管中/已暂停/待授权」，可一键显示主窗口、暂停或继续接管、退出 BackQ。
+- 新增 **「⌘Q 不退出本程序」开关**（默认关闭）：开启后 ⌘Q 对 BackQ 自身无效（会提示音），避免误按或习惯性退出导致接管悄悄停摆；退出请用界面「退出 BackQ」按钮或菜单栏菜单。
+- 16 语言文案同步（新增 6 条、更新关窗提示）。
+
+- Closing the window now **removes BackQ from the Dock**: the window hides, the Dock icon disappears and ⌘Q interception keeps running in the background. Reopen from Finder/Launchpad or the menu bar icon.
+- New **menu bar status icon** (off by default): live state (active / paused / permission needed) with show window, pause/resume and quit.
+- New **"⌘Q never quits BackQ" switch** (off by default): ⌘Q is ignored while BackQ is frontmost (with a beep), so an accidental quit cannot silently stop the takeover. Quit from the in-app "Quit BackQ" button or the menu bar menu.
+- All 16 languages updated (6 new keys, revised close hint).
+
 ## 0.1.1 (2026-12-03)
 
 - 行为修正：关闭窗口现在**仅隐藏窗口**，⌘Q 接管在后台继续（仍无常驻菜单栏）；完全退出用 ⌘Q 或 Dock 右键→退出，点 Dock 图标或再次启动即恢复窗口。

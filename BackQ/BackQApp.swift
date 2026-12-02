@@ -1,34 +1,139 @@
 import SwiftUI
 import AppKit
 
+/// Window + presence plumbing for 0.2:
+/// - closing the window keeps it alive but hidden, so the process (and the ⌘Q
+///   tap) keeps running and reopening is instant;
+/// - the Dock icon disappears while the window is closed, so BackQ leaves no
+///   permanent presence unless the user turns the menu bar icon on;
+/// - BackQ answers reopen itself instead of letting SwiftUI build a duplicate
+///   window; the menu bar icon posts the same request.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    // 0.1.1: closing the window only hides it; the event tap keeps running in
-    // the background (no menu-bar residency). Full quit = ⌘Q / Dock → Quit.
+    private var statusBar: StatusBarController?
+    private var closeProxies: [ObjectIdentifier: HideOnCloseProxy] = [:]
+    /// Set while terminating so the close veto cannot block quitting.
+    private var isTerminating = false
+
+    static let showWindowRequest = Notification.Name("com.julian.backq.showWindow")
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
 
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            for window in sender.windows where window.canBecomeMain {
-                window.makeKeyAndOrderFront(nil)
-            }
-            sender.activate(ignoringOtherApps: true)
-        }
-        return true
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        isTerminating = true
+        return .terminateNow
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+
+        statusBar = StatusBarController(model: AppModel.shared, lang: LanguageManager.shared)
+
+        DispatchQueue.main.async { [weak self] in self?.installCloseProxy() }
+
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.async { self?.installCloseProxy() }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: Self.showWindowRequest,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                self?.showMainWindow()
+            }
+        }
+    }
+
+    /// We handle reopen ourselves: bringing back the preserved window and
+    /// returning false keeps SwiftUI from creating a second WindowGroup window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showMainWindow()
+        return false
+    }
+
+    func showMainWindow() {
+        NSApp.setActivationPolicy(.regular)
+        installCloseProxy()
+        guard let window = mainWindow else { return }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private var mainWindow: NSWindow? {
+        if let appWindow = NSApp.windows.first(where: {
+            $0.identifier?.rawValue.contains("AppWindow") == true
+        }) {
+            return appWindow
+        }
+        return NSApp.windows.first { $0.canBecomeMain && !($0 is NSPanel) }
+    }
+
+    private func hideMainWindow() {
+        guard let window = mainWindow else { return }
+        window.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    /// Intercepts every close path (red traffic light, ⌘W, AppleScript close)
+    /// at the delegate level. SwiftUI's own delegate keeps receiving all other
+    /// callbacks through this thin proxy.
+    private func installCloseProxy() {
+        guard let window = mainWindow,
+              let original = window.delegate as? NSWindowDelegate else { return }
+
+        let key = ObjectIdentifier(window)
+        if let existing = closeProxies[key], window.delegate === existing { return }
+
+        let proxy = HideOnCloseProxy(original: original) { [weak self] in
+            guard let self else { return true }
+            if self.isTerminating { return true }
+            self.hideMainWindow()
+            return false
+        }
+        closeProxies[key] = proxy
+        window.delegate = proxy
+    }
+}
+
+/// Forwards everything to SwiftUI's window delegate, except ordinary closing,
+/// which we turn into hiding.
+private final class HideOnCloseProxy: NSObject, NSWindowDelegate {
+    private weak var original: NSWindowDelegate?
+    private let onShouldClose: () -> Bool
+
+    init(original: NSWindowDelegate, onShouldClose: @escaping () -> Bool) {
+        self.original = original
+        self.onShouldClose = onShouldClose
+        super.init()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        onShouldClose()
+    }
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        if super.responds(to: aSelector) { return true }
+        return original?.responds(to: aSelector) ?? false
+    }
+
+    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        original
     }
 }
 
 @main
 struct BackQApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model = AppModel()
-    @StateObject private var lang = LanguageManager()
+    @StateObject private var model = AppModel.shared
+    @StateObject private var lang = LanguageManager.shared
 
     var body: some Scene {
         WindowGroup {

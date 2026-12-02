@@ -714,97 +714,97 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Closing the window only hides it — interception keeps running. Quit fully with ⌘Q or Dock → Quit."
+            "value": "Closing the window hides it from the Dock — interception keeps running. Reopen from Finder, Launchpad or the menu bar icon."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭窗口仅隐藏，接管在后台继续；完全退出请用 ⌘Q 或 Dock 右键退出"
+            "value": "关窗后图标从 Dock 隐藏，接管继续在后台；从访达、启动台或菜单栏图标可重新打开窗口。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "關閉視窗僅隱藏，接管在背景繼續；完全結束請用 ⌘Q 或 Dock 右鍵結束"
+            "value": "關閉視窗後圖示從 Dock 隱藏，接管在背景繼續；從 Finder、啟動台或選單列圖示可重新開啟視窗。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ウィンドウを閉じても非表示になるだけで、介入はバックグラウンドで継続します。完全終了は ⌘Q または Dock の右クリック→終了"
+            "value": "閉じると Dock から消え、介入はバックグラウンドで続きます。Finder、Launchpad、メニューバーから再度開けます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "창을 닫아도 숨겨질 뿐 가로채기는 백그라운드에서 계속됩니다. 완전 종료는 ⌘Q 또는 Dock 우클릭→종료"
+            "value": "창을 닫으면 Dock에서 사라지고 가로채기는 계속됩니다. Finder, Launchpad 또는 메뉴 막대에서 다시 엽니다."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fermer la fenêtre ne fait que la masquer — l'interception continue en arrière-plan. Quittez avec ⌘Q ou Dock → Quitter."
+            "value": "Fermer la fenêtre la retire du Dock — l'interception continue. Rouvrez depuis le Finder, Launchpad ou la barre des menus."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Schließen des Fensters blendet es nur aus – das Abfangen läuft im Hintergrund weiter. Vollständig beenden mit ⌘Q oder Dock → Beenden."
+            "value": "Beim Schließen verschwindet das Symbol aus dem Dock – das Abfangen läuft weiter. Wieder öffnen über Finder, Launchpad oder Menüleiste."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerrar la ventana solo la oculta; la intercepción sigue en segundo plano. Sal del todo con ⌘Q o Dock → Salir."
+            "value": "Al cerrar, el icono desaparece del Dock y la intercepción continúa. Reabre desde Finder, Launchpad o la barra de menús."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fechar a janela apenas a oculta — a interceptação continua em segundo plano. Encerre de vez com ⌘Q ou Dock → Encerrar."
+            "value": "Ao fechar, o ícone sai do Dock e a interceptação continua. Reabra pelo Finder, Launchpad ou barra de menus."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chiudere la finestra la nasconde soltanto: l'intercettazione continua in background. Esci del tutto con ⌘Q o Dock → Esci."
+            "value": "Chiudendo, l'icona esce dal Dock e l'intercettazione continua. Riapri da Finder, Launchpad o barra dei menu."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Закрытие окна лишь скрывает его — перехват продолжается в фоне. Полный выход: ⌘Q или Dock → Завершить."
+            "value": "При закрытии значок исчезает из Dock, перехват продолжается. Открыть снова: Finder, Launchpad или строка меню."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إغلاق النافذة يخفيها فقط — يستمر الاعتراض في الخلفية. للإنهاء الكامل استخدم ⌘Q أو Dock → إنهاء."
+            "value": "إغلاق النافذة يخفي الأيقونة من Dock ويستمر الاعتراض. أعد الفتح من Finder أو Launchpad أو شريط القوائم."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ปิดหน้าต่างเป็นเพียงการซ่อน การดักจับยังทำงานเบื้องหลัง ออกถาวรด้วย ⌘Q หรือคลิกขวาที่ Dock → ออก"
+            "value": "เมื่อปิด หน้าต่างจะหายจาก Dock และการดักจับยังทำงาน เปิดใหม่ได้จาก Finder, Launchpad หรือแถบเมนู"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đóng cửa sổ chỉ ẩn đi; việc chặn phím vẫn chạy nền. Thoát hẳn bằng ⌘Q hoặc Dock → Thoát."
+            "value": "Đóng cửa sổ sẽ ẩn khỏi Dock, việc chặn phím vẫn chạy. Mở lại từ Finder, Launchpad hoặc thanh menu."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Menutup jendela hanya menyembunyikannya; intersepsi tetap berjalan di latar belakang. Keluar penuh dengan ⌘Q atau Dock → Keluar."
+            "value": "Menutup jendela menghilangkan ikon dari Dock, intersepsi tetap berjalan. Buka lagi dari Finder, Launchpad, atau bilah menu."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pencereyi kapatmak yalnızca gizler; müdahale arka planda sürer. Tamamen çıkmak için ⌘Q veya Dock → Çık."
+            "value": "Pencereyi kapatınca simge Dock'tan kaybolur, müdahale sürer. Finder, Launchpad veya menü çubuğundan yeniden açın."
           }
         }
       }
@@ -3128,6 +3128,612 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ayarlar"
+          }
+        }
+      }
+    },
+    "settings.statusBar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar status icon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "菜单栏状态图标"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選單列狀態圖示"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メニューバーの状態アイコン"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메뉴 막대 상태 아이콘"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icône d'état dans la barre des menus"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Statusymbol in der Menüleiste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icono de estado en la barra de menús"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ícone de status na barra de menus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icona di stato nella barra dei menu"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значок состояния в строке меню"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أيقونة الحالة في شريط القوائم"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไอคอนสถานะบนแถบเมนู"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biểu tượng trạng thái trên thanh menu"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikon status di bilah menu"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menü çubuğu durum simgesi"
+          }
+        }
+      }
+    },
+    "settings.statusBarHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default. Shows takeover state and quick actions in the menu bar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认关闭。在菜单栏显示接管状态与快捷操作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設關閉。在選單列顯示接管狀態與快速操作。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デフォルトはオフ。メニューバーに状態と操作を表示します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본값은 꺼짐. 메뉴 막대에 상태와 빠른 작업을 표시합니다."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé par défaut. Affiche l'état et des actions rapides dans la barre des menus."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardmäßig aus. Zeigt Status und Schnellaktionen in der Menüleiste."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado por defecto. Muestra el estado y acciones rápidas en la barra de menús."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativado por padrão. Mostra o estado e ações rápidas na barra de menus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattivato di default. Mostra stato e azioni rapide nella barra dei menu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию выключено. Показывает состояние и быстрые действия в строке меню."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف افتراضيًا. يعرض الحالة وإجراءات سريعة في شريط القوائم."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ค่าเริ่มต้นคือปิด แสดงสถานะและทางลัดบนแถบเมนู"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mặc định tắt. Hiển thị trạng thái và thao tác nhanh trên thanh menu."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nonaktif secara default. Menampilkan status dan aksi cepat di bilah menu."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varsayılan olarak kapalı. Menü çubuğunda durumu ve hızlı işlemleri gösterir."
+          }
+        }
+      }
+    },
+    "settings.quitGuard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q never quits BackQ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q 不退出本程序"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q 不結束本程式"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q で BackQ を終了しない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q로 BackQ 종료 방지"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q ne quitte jamais BackQ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q beendet BackQ nicht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q no cierra BackQ"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q não encerra o BackQ"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q non chiude BackQ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q не закрывает BackQ"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q لا يُنهي BackQ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q ไม่ปิด BackQ"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q không thoát BackQ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q tidak menutup BackQ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Q BackQ'yu kapatmaz"
+          }
+        }
+      }
+    },
+    "settings.quitGuardHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default. Prevents an accidental ⌘Q from silently stopping interception; quit with the button below or the menu bar menu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认关闭。防止误按 ⌘Q 或习惯性退出让接管悄悄停摆；要退出请用下方按钮或菜单栏菜单。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設關閉。避免誤按 ⌘Q 或習慣性結束讓接管悄悄停擺；要結束請用下方按鈕或選單列選單。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デフォルトはオフ。誤って ⌘Q を押して介入が止まるのを防ぎます。終了は下のボタンかメニューバーから。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본값은 꺼짐. 실수로 ⌘Q를 눌러 가로채기가 멈추는 것을 방지합니다. 종료는 아래 버튼이나 메뉴 막대에서 하세요."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé par défaut. Empêche un ⌘Q accidentel d'arrêter l'interception en silence ; quittez via le bouton ci-dessous ou le menu de la barre des menus."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardmäßig aus. Verhindert, dass ein versehentliches ⌘Q das Abfangen unbemerkt beendet; beenden über die Schaltfläche unten oder das Menüleistensymbol."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado por defecto. Evita que un ⌘Q accidental detenga la intercepción en silencio; sal con el botón de abajo o el menú de la barra de menús."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativado por padrão. Evita que um ⌘Q acidental interrompa a interceptação em silêncio; encerre pelo botão abaixo ou pelo menu da barra de menus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattivato di default. Impedisce che un ⌘Q accidentale fermi l'intercettazione in silenzio; esci dal pulsante sotto o dal menu della barra dei menu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию выключено. Не даёт случайному ⌘Q незаметно остановить перехват; выход — кнопка ниже или меню в строке меню."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف افتراضيًا. يمنع ضغطة ⌘Q عرضية من إيقاف الاعتراض بصمت؛ للإنهاء استخدم الزر أدناه أو قائمة شريط القوائم."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ค่าเริ่มต้นคือปิด ป้องกันการกด ⌘Q โดยไม่ตั้งใจทำให้การดักจับหยุดโดยไม่รู้ตัว ออกได้จากปุ่มด้านล่างหรือเมนูบนแถบเมนู"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mặc định tắt. Ngăn việc vô tình nhấn ⌘Q khiến việc chặn phím dừng âm thầm; thoát bằng nút bên dưới hoặc menu trên thanh menu."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nonaktif secara default. Mencegah ⌘Q tak sengaja menghentikan intersepsi tanpa disadari; keluar lewat tombol di bawah atau menu di bilah menu."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varsayılan olarak kapalı. Yanlışlıkla ⌘Q'ya basmanın müdahaleyi sessizce durdurmasını önler; aşağıdaki düğme veya menü çubuğu menüsünden çıkın."
+          }
+        }
+      }
+    },
+    "action.quitApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit BackQ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出 BackQ"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束 BackQ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BackQ を終了"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BackQ 종료"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter BackQ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BackQ beenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir de BackQ"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encerrar o BackQ"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esci da BackQ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти из BackQ"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنهاء BackQ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ออกจาก BackQ"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát BackQ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keluar dari BackQ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BackQ'dan çık"
+          }
+        }
+      }
+    },
+    "statusbar.showWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show main window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示主窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示主視窗"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メインウィンドウを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주 창 표시"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher la fenêtre principale"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hauptfenster anzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar ventana principal"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar janela principal"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra finestra principale"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать главное окно"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار النافذة الرئيسية"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แสดงหน้าต่างหลัก"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện cửa sổ chính"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tampilkan jendela utama"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana pencereyi göster"
           }
         }
       }

@@ -26,6 +26,19 @@ final class AppModel: ObservableObject {
             reconfigure()
         }
     }
+    /// Optional menu bar status icon. Off by default — BackQ stays invisible.
+    @Published var showStatusBar: Bool {
+        didSet {
+            defaults.set(showStatusBar, forKey: "showStatusBar")
+        }
+    }
+    /// Optional guard: ⌘Q never quits BackQ. Off by default.
+    @Published var quitGuardEnabled: Bool {
+        didSet {
+            defaults.set(quitGuardEnabled, forKey: "quitGuardEnabled")
+            reconfigure()
+        }
+    }
     @Published private(set) var engineState: EngineState = .stopped
     @Published private(set) var sessionCount: Int = 0
     @Published private(set) var recentEvents: [QuitEvent] = []
@@ -33,6 +46,10 @@ final class AppModel: ObservableObject {
     let permission = PermissionManager()
     let rules = AppRuleStore()
     let loginItem = LoginItemManager()
+
+    /// Shared instance so the AppDelegate (window/status-bar plumbing) and the
+    /// SwiftUI scene operate on the same model.
+    static let shared = AppModel()
 
     private let tap = EventTapController()
     private let defaults = UserDefaults.standard
@@ -48,10 +65,19 @@ final class AppModel: ObservableObject {
 
     init() {
         takeoverEnabled = defaults.object(forKey: "takeoverEnabled") as? Bool ?? true
+        showStatusBar = defaults.object(forKey: "showStatusBar") as? Bool ?? false
+        quitGuardEnabled = defaults.object(forKey: "quitGuardEnabled") as? Bool ?? false
 
         tap.onIntercept = { [weak self] pid in
             DispatchQueue.main.async {
                 self?.performQuit(pid: pid)
+            }
+        }
+        tap.onSelfQuitBlocked = { [weak self] in
+            DispatchQueue.main.async {
+                // Audible feedback: the key was recognized but deliberately ignored.
+                NSSound.beep()
+                self?.logger.info("blocked ⌘Q for BackQ itself (quit guard on)")
             }
         }
         tap.onStateChange = { [weak self] state in
@@ -97,6 +123,8 @@ final class AppModel: ObservableObject {
         config.mode = rules.mode == .global ? .global : .list
         config.bundleIDs = rules.activeBundleIDs
         config.protectedBundleIDs = Self.protectedBundleIDs
+        config.selfBundleID = Bundle.main.bundleIdentifier ?? "com.julian.backq"
+        config.blockSelfQuit = quitGuardEnabled
         tap.updateConfig(config)
         if config.enabled {
             tap.start()
