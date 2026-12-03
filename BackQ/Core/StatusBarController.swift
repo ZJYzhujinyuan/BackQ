@@ -1,17 +1,33 @@
 import AppKit
 import Combine
 
+/// Everything the menu bar item shows, collapsed into one value so identical
+/// states can be compared in a single `==`.
+private struct StatusBarPresentation: Equatable {
+    let stateTitle: String
+    let stateSymbol: String
+    let showTitle: String
+    let takeoverTitle: String
+    let quitTitle: String
+}
+
 /// Optional menu bar status icon (off by default).
 ///
 /// The item mirrors the live engine state and offers the actions that matter
 /// once the Dock icon is gone: show the window, pause/resume, and quit.
-/// It owns no state of its own — everything is read from `AppModel` and
-/// `LanguageManager`, and rebuilt whenever either changes.
+/// The menu is built once and its item titles are updated in place: rebuilding
+/// an open menu on every state change made it flicker and lose tracking.
 @MainActor
 final class StatusBarController: NSObject {
     private let model: AppModel
     private let lang: LanguageManager
     private var statusItem: NSStatusItem?
+    private var menu: NSMenu?
+    private var stateItem: NSMenuItem?
+    private var showItem: NSMenuItem?
+    private var takeoverItem: NSMenuItem?
+    private var quitItem: NSMenuItem?
+    private var presented: StatusBarPresentation?
     private var cancellables = Set<AnyCancellable>()
 
     init(model: AppModel, lang: LanguageManager) {
@@ -27,11 +43,13 @@ final class StatusBarController: NSObject {
             }
             .store(in: &cancellables)
 
-        // Any state / permission / language change rebuilds the icon and menu.
+        // Only the values this item actually displays: a new intercepted quits
+        // counter or an appearance change must not touch the status bar.
         let signals: [AnyPublisher<Void, Never>] = [
-            model.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
-            model.permission.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
-            lang.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            model.$takeoverEnabled.map { _ in () }.eraseToAnyPublisher(),
+            model.$engineState.map { _ in () }.eraseToAnyPublisher(),
+            model.permission.$isTrusted.map { _ in () }.eraseToAnyPublisher(),
+            lang.$effectiveCode.map { _ in () }.eraseToAnyPublisher(),
         ]
         Publishers.MergeMany(signals)
             .sink { [weak self] in
@@ -54,6 +72,16 @@ final class StatusBarController: NSObject {
         return model.isActivelyIntercepting ? "command" : "pause.circle"
     }
 
+    private var presentation: StatusBarPresentation {
+        StatusBarPresentation(
+            stateTitle: stateTitle,
+            stateSymbol: stateSymbol,
+            showTitle: lang.string("statusbar.showWindow"),
+            takeoverTitle: model.takeoverEnabled ? lang.string("action.pause") : lang.string("action.enable"),
+            quitTitle: lang.string("action.quitApp")
+        )
+    }
+
     // MARK: - Presentation
 
     private func applyVisibility(_ on: Bool) {
@@ -61,25 +89,40 @@ final class StatusBarController: NSObject {
             guard statusItem == nil else { return refresh() }
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
             statusItem = item
+            item.menu = makeMenu()
             refresh()
         } else if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
+            menu = nil
+            stateItem = nil
+            showItem = nil
+            takeoverItem = nil
+            quitItem = nil
+            presented = nil
         }
     }
 
     private func refresh() {
         guard let button = statusItem?.button else { return }
+        let next = presentation
+        guard next != presented else { return }
+        presented = next
 
-        let symbol = NSImage(systemSymbolName: stateSymbol, accessibilityDescription: stateTitle)
+        let symbol = NSImage(systemSymbolName: next.stateSymbol, accessibilityDescription: next.stateTitle)
         symbol?.isTemplate = true
         button.image = symbol
-        button.toolTip = stateTitle
-        button.setAccessibilityLabel(stateTitle)
-        statusItem?.menu = buildMenu()
+        button.toolTip = next.stateTitle
+        button.setAccessibilityLabel(next.stateTitle)
+
+        stateItem?.title = next.stateTitle
+        stateItem?.image = NSImage(systemSymbolName: next.stateSymbol, accessibilityDescription: nil)
+        showItem?.title = next.showTitle
+        takeoverItem?.title = next.takeoverTitle
+        quitItem?.title = next.quitTitle
     }
 
-    private func buildMenu() -> NSMenu {
+    private func makeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
@@ -87,15 +130,28 @@ final class StatusBarController: NSObject {
         let state = NSMenuItem(title: stateTitle, action: nil, keyEquivalent: "")
         state.image = NSImage(systemSymbolName: stateSymbol, accessibilityDescription: nil)
         state.isEnabled = false
+        stateItem = state
         menu.addItem(state)
         menu.addItem(.separator())
 
-        menu.addItem(action(lang.string("statusbar.showWindow"), #selector(showWindow)))
-        let takeoverTitle = model.takeoverEnabled ? lang.string("action.pause") : lang.string("action.enable")
-        menu.addItem(action(takeoverTitle, #selector(toggleTakeover)))
-        menu.addItem(.separator())
-        menu.addItem(action(lang.string("action.quitApp"), #selector(quitApp)))
+        let show = action(lang.string("statusbar.showWindow"), #selector(showWindow))
+        showItem = show
+        menu.addItem(show)
 
+        let takeover = action(
+            model.takeoverEnabled ? lang.string("action.pause") : lang.string("action.enable"),
+            #selector(toggleTakeover)
+        )
+        takeoverItem = takeover
+        menu.addItem(takeover)
+
+        menu.addItem(.separator())
+
+        let quit = action(lang.string("action.quitApp"), #selector(quitApp))
+        quitItem = quit
+        menu.addItem(quit)
+
+        self.menu = menu
         return menu
     }
 
