@@ -65,17 +65,20 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Button {
-                model.takeoverEnabled.toggle()
-            } label: {
-                Label(
-                    model.takeoverEnabled ? lang.string("action.pause") : lang.string("action.enable"),
-                    systemImage: model.takeoverEnabled ? "pause.fill" : "play.fill"
-                )
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+            HStack {
+                Spacer()
+                Button {
+                    model.takeoverEnabled.toggle()
+                } label: {
+                    Label(
+                        model.takeoverEnabled ? lang.string("action.pause") : lang.string("action.enable"),
+                        systemImage: model.takeoverEnabled ? "pause.fill" : "play.fill"
+                    )
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 8)
+                }
+                .buttonStyle(.glass)
             }
-            .buttonStyle(.glass)
             HStack {
                 Text(lang.string("session.title")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -96,6 +99,7 @@ struct ContentView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             HStack(spacing: 10) {
+                Spacer()
                 Button(lang.string("permission.openSettings")) {
                     permission.openSystemSettings()
                 }
@@ -163,16 +167,19 @@ struct ContentView: View {
                     }
                 }
             }
-            Menu {
-                ForEach(runningAppsToAdd, id: \.processIdentifier) { app in
-                    Button(app.localizedName ?? app.bundleIdentifier ?? "?") {
-                        if let bundleID = app.bundleIdentifier {
-                            rules.add(bundleID)
+            HStack {
+                Spacer()
+                Menu {
+                    ForEach(runningAppsToAdd, id: \.processIdentifier) { app in
+                        Button(app.localizedName ?? app.bundleIdentifier ?? "?") {
+                            if let bundleID = app.bundleIdentifier {
+                                rules.add(bundleID)
+                            }
                         }
                     }
+                } label: {
+                    Label(lang.string("list.add"), systemImage: "plus")
                 }
-            } label: {
-                Label(lang.string("list.add"), systemImage: "plus")
             }
             Text(lang.string("protected.note"))
                 .font(.caption2)
