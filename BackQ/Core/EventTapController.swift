@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import os
 
 /// System-wide ⌘Q interception engine.
 ///
@@ -43,11 +44,16 @@ final class EventTapController {
     var onStateChange: ((State) -> Void)?
 
     private let lock = NSLock()
+    private let logger = Logger(subsystem: "com.julian.backq", category: "tap")
     private var config = Config()
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var threadRunLoop: CFRunLoop?
     private var thread: Thread?
+    /// Monotonic start/stop counter. Every state report carries the generation it
+    /// belongs to, so a late "running" from a previous start can never overwrite
+    /// a newer "stopped" in the UI.
+    private var generation: Int = 0
     /// When the last ⌘Q was intercepted. Used to swallow auto-repeat for a moment
     /// after a quit, so a held key cannot chain-quit the app that becomes frontmost.
     /// Only touched on the tap thread.
@@ -65,6 +71,8 @@ final class EventTapController {
             lock.unlock()
             return
         }
+        generation += 1
+        let gen = generation
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
         guard let newTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -75,23 +83,49 @@ final class EventTapController {
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
             lock.unlock()
-            report(.failed)
+            logger.error("tapCreate failed (accessibility not granted?)")
+            report(.failed, generation: gen)
+            return
+        }
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, newTap, 0) else {
+            lock.unlock()
+            logger.error("CFMachPortCreateRunLoopSource failed")
+            CFMachPortInvalidate(newTap)
+            report(.failed, generation: gen)
             return
         }
         tap = newTap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, newTap, 0)
         runLoopSource = source
         lock.unlock()
 
         let worker = Thread { [weak self] in
             guard let self else { return }
             let runLoop = CFRunLoopGetCurrent()
+
+            // A stop() may already have happened between start() and this thread
+            // waking up. Register only if this start is still the current one.
             self.lock.lock()
-            self.threadRunLoop = runLoop
+            let alive = self.generation == gen && self.tap == newTap
+            if alive {
+                self.threadRunLoop = runLoop
+            }
             self.lock.unlock()
+            guard alive else {
+                self.logger.debug("event tap thread superseded before it started")
+                return
+            }
+
             CFRunLoopAddSource(runLoop, source, .commonModes)
+
+            // tapEnable can fail (e.g. permission revoked). Report that instead
+            // of claiming to be running.
             CGEvent.tapEnable(tap: newTap, enable: true)
-            self.report(.running)
+            guard CGEvent.tapIsEnabled(tap: newTap) else {
+                self.logger.error("tapEnable failed on start")
+                self.fail(generation: gen, tap: newTap, source: source)
+                return
+            }
+            self.report(.running, generation: gen)
             CFRunLoopRun()
         }
         worker.name = "com.julian.backq.eventtap"
@@ -102,29 +136,54 @@ final class EventTapController {
 
     func stop() {
         lock.lock()
-        guard let currentTap = tap else {
-            lock.unlock()
-            return
-        }
-        CGEvent.tapEnable(tap: currentTap, enable: false)
-        if let source = runLoopSource {
-            CFRunLoopSourceInvalidate(source)
-        }
-        if let runLoop = threadRunLoop {
-            CFRunLoopStop(runLoop)
-        }
-        CFMachPortInvalidate(currentTap)
+        generation += 1
+        let gen = generation
+        let currentTap = tap
+        let source = runLoopSource
+        let runLoop = threadRunLoop
         tap = nil
         runLoopSource = nil
         threadRunLoop = nil
         thread = nil
         lock.unlock()
-        report(.stopped)
+
+        if let currentTap {
+            CGEvent.tapEnable(tap: currentTap, enable: false)
+            CFMachPortInvalidate(currentTap)
+        }
+        if let source {
+            CFRunLoopSourceInvalidate(source)
+        }
+        if let runLoop {
+            CFRunLoopStop(runLoop)
+        }
+        report(.stopped, generation: gen)
     }
 
-    private func report(_ state: State) {
+    /// Clears the engine after tapEnable/tapCreate failed and reports the failure
+    /// for that generation only.
+    private func fail(generation gen: Int, tap failedTap: CFMachPort, source: CFRunLoopSource) {
+        lock.lock()
+        if generation == gen, tap == failedTap {
+            tap = nil
+            runLoopSource = nil
+            threadRunLoop = nil
+            thread = nil
+        }
+        lock.unlock()
+        CFRunLoopSourceInvalidate(source)
+        CFMachPortInvalidate(failedTap)
+        report(.failed, generation: gen)
+    }
+
+    private func report(_ state: State, generation gen: Int) {
         DispatchQueue.main.async { [weak self] in
-            self?.onStateChange?(state)
+            guard let self else { return }
+            self.lock.lock()
+            let current = self.generation
+            self.lock.unlock()
+            guard gen == current else { return }
+            self.onStateChange?(state)
         }
     }
 
@@ -135,9 +194,17 @@ final class EventTapController {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
             let currentTap = tap
+            let gen = generation
             lock.unlock()
             if let currentTap {
                 CGEvent.tapEnable(tap: currentTap, enable: true)
+                if CGEvent.tapIsEnabled(tap: currentTap) {
+                    logger.debug("event tap re-enabled after system disable")
+                } else {
+                    // Permission is gone or the port is dead: stop pretending we run.
+                    logger.error("event tap could not be re-enabled")
+                    report(.failed, generation: gen)
+                }
             }
             return Unmanaged.passUnretained(event)
         }
