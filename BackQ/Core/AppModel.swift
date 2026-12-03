@@ -100,9 +100,9 @@ final class AppModel: ObservableObject {
             appearanceMode = .light
         }
 
-        tap.onIntercept = { [weak self] pid in
+        tap.onIntercept = { [weak self] pid, bundleID in
             DispatchQueue.main.async {
-                self?.performQuit(pid: pid)
+                self?.performQuit(pid: pid, expectedBundleID: bundleID)
             }
         }
         tap.onSelfQuitBlocked = { [weak self] in
@@ -181,13 +181,24 @@ final class AppModel: ObservableObject {
 
     /// Standard quit only — the target app keeps its own save/confirm dialogs.
     /// forceTerminate is intentionally never used.
-    private func performQuit(pid: pid_t) {
+    private func performQuit(pid: pid_t, expectedBundleID: String) {
+        // `terminate()` is asynchronous, so the pid may already have been reused
+        // by another app between the key press and this call. Never quit a
+        // process that is no longer the one the user aimed at.
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
-        let name = app.localizedName ?? app.bundleIdentifier ?? "Unknown"
+        guard app.bundleIdentifier == expectedBundleID else {
+            logger.error("skipped quit: pid \(pid) no longer belongs to \(expectedBundleID, privacy: .public)")
+            return
+        }
+
+        let name = app.localizedName ?? expectedBundleID
         let success = app.terminate()
-        sessionCount += 1
+        if success {
+            // The counter means "apps actually asked to quit", not "keys pressed".
+            sessionCount += 1
+        }
         recentEvents.insert(
-            QuitEvent(date: Date(), appName: name, bundleID: app.bundleIdentifier ?? "", success: success),
+            QuitEvent(date: Date(), appName: name, bundleID: expectedBundleID, success: success),
             at: 0
         )
         if recentEvents.count > 30 {

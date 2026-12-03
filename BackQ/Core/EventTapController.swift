@@ -63,8 +63,10 @@ final class EventTapController {
         case failed
     }
 
-    /// Called on the tap thread with the pid of the app whose ⌘Q was swallowed.
-    var onIntercept: ((pid_t) -> Void)?
+    /// Called on the tap thread with the pid *and* bundle ID of the app whose
+    /// ⌘Q was swallowed. The bundle ID lets the quit path verify the pid still
+    /// belongs to the same app (pids get reused).
+    var onIntercept: ((pid_t, String) -> Void)?
     /// Called on the tap thread when ⌘Q was blocked because the target is BackQ
     /// itself and the "⌘Q never quits BackQ" guard is on.
     var onSelfQuitBlocked: (() -> Void)?
@@ -301,7 +303,7 @@ final class EventTapController {
         if isRepeat { return nil }
 
         lastInterceptAt = CFAbsoluteTimeGetCurrent()
-        onIntercept?(front.processIdentifier)
+        onIntercept?(front.processIdentifier, bundleID)
         return nil
     }
 }
