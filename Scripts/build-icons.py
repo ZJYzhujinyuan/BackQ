@@ -2,7 +2,8 @@
 """从 design/logo-master.svg 生成全分辨率图标资源。
 
 产物：
-- BackQ/Resources/AppIcon.icns      每个尺寸单独按目标像素渲染，避免降采样锯齿
+- BackQ/Assets.xcassets/AppIcon.appiconset  每个尺寸单独按目标像素渲染，避免降采样锯齿
+  （资产目录图标，Xcode 生成 CFBundleIconName；不再依赖已弃用的 AppIcon.icns）
 - BackQ/Assets.xcassets/LogoMark.imageset/LogoMark.svg  界面用矢量 Logo
 
 依赖 cairosvg（cairo 动态库；Homebrew 安装的 cairo 需设置
@@ -19,8 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SVG = ROOT / "design" / "logo-master.svg"
-ICONSET = ROOT / "build" / "AppIcon.iconset"
-ICNS = ROOT / "BackQ" / "Resources" / "AppIcon.icns"
+ICONSET = ROOT / "BackQ" / "Assets.xcassets" / "AppIcon.appiconset"
 LOGO_SET = ROOT / "BackQ" / "Assets.xcassets" / "LogoMark.imageset"
 
 # (文件名, 像素边长)
@@ -53,7 +53,7 @@ def main() -> int:
             output_width=px,
             output_height=px,
         )
-    subprocess.run(["iconutil", "-c", "icns", str(ICONSET), "-o", str(ICNS)], check=True)
+    write_appicon_contents(ICONSET)
 
     LOGO_SET.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(SVG, LOGO_SET / "LogoMark.svg")
@@ -64,11 +64,27 @@ def main() -> int:
     }
     (LOGO_SET / "Contents.json").write_text(json.dumps(contents, indent=2) + "\n")
 
-    print(f"icns: {ICNS.stat().st_size:,} B")
+    print(f"appiconset: {ICONSET.relative_to(ROOT)}")
     for name, px in SIZES:
         p = ICONSET / name
         print(f"  {name:<22} {px:>4}px  {p.stat().st_size:>7,} B")
     return 0
+
+
+def write_appicon_contents(iconset: Path) -> None:
+    """macOS AppIcon: 16/32/128/256/512 points at 1x and 2x."""
+    entries = []
+    for base in (16, 32, 128, 256, 512):
+        for scale in (1, 2):
+            px = base * scale
+            entries.append({
+                "filename": f"icon_{base}x{base}{'@2x' if scale == 2 else ''}.png",
+                "idiom": "mac",
+                "scale": f"{scale}x",
+                "size": f"{base}x{base}",
+            })
+    contents = {"images": entries, "info": {"author": "xcode", "version": 1}}
+    (iconset / "Contents.json").write_text(json.dumps(contents, indent=2) + "\n")
 
 
 if __name__ == "__main__":

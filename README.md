@@ -108,8 +108,9 @@ python3 Scripts/generate-localizations.py
 重新生成图标（程序化、符合 Apple 图标规范）：
 
 ```bash
-swift Scripts/make-icon.swift -- design/icon-1024.png design/layers
-# 随后用 sips / iconutil 生成 AppIcon.icns（见 design/AppIcon.iconset）
+# 需要 cairosvg：DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib python3 Scripts/build-icons.py
+# 直接写入 Assets.xcassets/AppIcon.appiconset（10 个尺寸，逐个按目标像素渲染）
+python3 Scripts/build-icons.py
 ```
 
 图标遵循《Apple App 图标 AI 设计规范》（HIG 2026-10-28）：交付**全幅、未遮罩、硬边的分层扁平图形**——背景层与前景组见 `design/layers/`，可直接导入 Icon Composer；圆角遮罩与液态玻璃高光/折射由**系统**渲染，素材不烘焙任何光效。母题为两个实心圆角矩形重叠构成的键帽（深度靠不透明度），加品牌助记符“Q”的字体轮廓；三个中性色，通过 32px 与单色可辨自检。
@@ -127,13 +128,14 @@ BackQ/
 │   └── LoginItemManager.swift     # 可选开机自启
 ├── Localization/             # LanguageManager + 16 语言 String Catalog
 ├── UI/                       # 液态玻璃主窗口
-└── Resources/                # AppIcon.icns（界面 Logo 在 Assets.xcassets）
+└── Assets.xcassets/          # AppIcon.appiconset（程序化生成的 10 个尺寸）+ 界面矢量 Logo
 ```
 
 ## 已知限制
 
 - 全局模式会覆盖个别应用赋予 `⌘Q` 的自定义语义——这正是本项目的目的；如有顾虑请使用名单模式或排除名单。
-- 未公证的 ad-hoc 构建首次打开需右键 → 打开；介意的用户可自行从源码构建。
+- 构建未经过 Apple 公证，首次打开需要右键 → 打开；介意的用户可自行从源码构建。
+- 为保证辅助功能授权在升级后继续有效，发布包使用稳定的签名身份（同一证书重签）；ad-hoc 签名会在每次升级后使授权失效。
 - 因沙盒限制（`terminate()` 与事件拦截均要求非沙盒），不上架 Mac App Store，分发渠道为 GitHub Releases。
 - 0.1 仅支持 Apple Silicon；Intel 支持不在当前范围。
 
