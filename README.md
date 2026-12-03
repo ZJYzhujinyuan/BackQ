@@ -21,7 +21,7 @@
 
 **BackQ 把 `⌘Q` 的原始语义还给你**：按一下，当前应用立即走标准退出流程——就像从 Dock 右键退出一样干净利落。
 
-## 功能（0.1）
+## 功能（0.3）
 
 - **⌘Q 接管引擎**：系统级拦截精确的 `⌘Q`（不影响 `⌘⇧Q`、`⌘⌥Q` 等其他组合），代为发送标准退出请求。目标应用自己的"未保存更改"等确认弹窗**完全保留**，绝不强杀。
 - **两种接管范围**：
@@ -62,7 +62,7 @@
 1. 从 Releases 下载 `BackQ-x.y.z-arm64.dmg`，双击打开磁盘映像。
 2. 把窗口里的 **BackQ** 拖到旁边的 **Applications** 文件夹（拖一下即可，无需解压或安装器）。
 3. 首次打开：右键 → 打开（本地构建为 ad-hoc 签名，未公证；从源码构建 likewise）。
-3. 按应用内引导授予**辅助功能（Accessibility）权限**：系统设置 → 隐私与安全性 → 辅助功能 → 启用 BackQ。这是拦截按键的唯一必需权限。授权生效后应用监听系统通知**即时刷新，无需重启**。
+4. 按应用内引导授予**辅助功能（Accessibility）权限**：系统设置 → 隐私与安全性 → 辅助功能 → 启用 BackQ。这是拦截按键的唯一必需权限。授权生效后应用监听系统通知**即时刷新，无需重启**。
 
 ## 权限与代码签名（重要）
 
@@ -118,7 +118,7 @@ swift Scripts/make-icon.swift -- design/icon-1024.png design/layers
 
 ```
 BackQ/
-├── BackQApp.swift            # 入口，关窗即退出
+├── BackQApp.swift            # 入口，关窗仅隐藏、后台继续接管
 ├── Core/
 │   ├── EventTapController.swift   # ⌘Q 拦截引擎（专用线程）
 │   ├── AppModel.swift             # 协调器 + 标准退出
@@ -127,7 +127,7 @@ BackQ/
 │   └── LoginItemManager.swift     # 可选开机自启
 ├── Localization/             # LanguageManager + 16 语言 String Catalog
 ├── UI/                       # 液态玻璃主窗口
-└── Resources/                # 图标与 Logo
+└── Resources/                # AppIcon.icns（界面 Logo 在 Assets.xcassets）
 ```
 
 ## 已知限制
