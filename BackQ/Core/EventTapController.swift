@@ -2,6 +2,34 @@ import AppKit
 import CoreGraphics
 import os
 
+/// Pure start/stop bookkeeping for the event tap.
+///
+/// Every `start()` and `stop()` bumps the generation. State reports carry the
+/// generation they were produced in, and a report is only delivered while its
+/// generation is still current. That keeps a late "running" from a previous
+/// start from overwriting a newer "stopped" (and vice versa) in the UI.
+///
+/// Deliberately free of CoreGraphics/AppKit so it can be unit-tested without
+/// accessibility permission.
+struct EngineLifecycle {
+    private(set) var generation: Int = 0
+
+    mutating func beginStart() -> Int {
+        generation += 1
+        return generation
+    }
+
+    mutating func beginStop() -> Int {
+        generation += 1
+        return generation
+    }
+
+    /// True when `gen` still identifies the current start/stop cycle.
+    func accepts(_ gen: Int) -> Bool {
+        gen == generation
+    }
+}
+
 /// System-wide ⌘Q interception engine.
 ///
 /// Design notes:
@@ -50,10 +78,10 @@ final class EventTapController {
     private var runLoopSource: CFRunLoopSource?
     private var threadRunLoop: CFRunLoop?
     private var thread: Thread?
-    /// Monotonic start/stop counter. Every state report carries the generation it
-    /// belongs to, so a late "running" from a previous start can never overwrite
-    /// a newer "stopped" in the UI.
-    private var generation: Int = 0
+    /// Start/stop generation bookkeeping. Every state report carries the
+    /// generation it belongs to, so a late "running" from a previous start can
+    /// never overwrite a newer "stopped" in the UI.
+    private var lifecycle = EngineLifecycle()
     /// When the last ⌘Q was intercepted. Used to swallow auto-repeat for a moment
     /// after a quit, so a held key cannot chain-quit the app that becomes frontmost.
     /// Only touched on the tap thread.
@@ -71,8 +99,7 @@ final class EventTapController {
             lock.unlock()
             return
         }
-        generation += 1
-        let gen = generation
+        let gen = lifecycle.beginStart()
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
         guard let newTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -105,7 +132,7 @@ final class EventTapController {
             // A stop() may already have happened between start() and this thread
             // waking up. Register only if this start is still the current one.
             self.lock.lock()
-            let alive = self.generation == gen && self.tap == newTap
+            let alive = self.lifecycle.generation == gen && self.tap == newTap
             if alive {
                 self.threadRunLoop = runLoop
             }
@@ -136,8 +163,7 @@ final class EventTapController {
 
     func stop() {
         lock.lock()
-        generation += 1
-        let gen = generation
+        let gen = lifecycle.beginStop()
         let currentTap = tap
         let source = runLoopSource
         let runLoop = threadRunLoop
@@ -164,7 +190,7 @@ final class EventTapController {
     /// for that generation only.
     private func fail(generation gen: Int, tap failedTap: CFMachPort, source: CFRunLoopSource) {
         lock.lock()
-        if generation == gen, tap == failedTap {
+        if lifecycle.generation == gen, tap == failedTap {
             tap = nil
             runLoopSource = nil
             threadRunLoop = nil
@@ -180,7 +206,7 @@ final class EventTapController {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.lock.lock()
-            let current = self.generation
+            let current = self.lifecycle.generation
             self.lock.unlock()
             guard gen == current else { return }
             self.onStateChange?(state)
@@ -194,7 +220,7 @@ final class EventTapController {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
             let currentTap = tap
-            let gen = generation
+            let gen = lifecycle.generation
             lock.unlock()
             if let currentTap {
                 CGEvent.tapEnable(tap: currentTap, enable: true)
