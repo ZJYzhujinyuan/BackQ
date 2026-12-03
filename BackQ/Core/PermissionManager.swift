@@ -5,20 +5,58 @@ import ApplicationServices
 /// BackQ never requests anything beyond this single permission.
 @MainActor
 final class PermissionManager: ObservableObject {
-    @Published private(set) var isTrusted: Bool = AXIsProcessTrusted()
+    /// Only written when the answer actually changed, so a 1 Hz probe cannot
+    /// re-render the whole window every second.
+    @Published private(set) var isTrusted: Bool
     private var timer: Timer?
+    private var observesSystemChanges = false
+    /// Injectable so the deduplication logic can be tested without touching TCC.
+    private let trustProvider: () -> Bool
+
+    init(trustProvider: @escaping () -> Bool = { AXIsProcessTrusted() }) {
+        self.trustProvider = trustProvider
+        isTrusted = trustProvider()
+    }
+
+    /// True while the 1 Hz probe is still running (i.e. permission not granted).
+    var isPolling: Bool { timer != nil }
 
     func refresh() {
-        isTrusted = AXIsProcessTrusted()
+        let now = trustProvider()
+        guard now != isTrusted else { return }
+        isTrusted = now
+        // Once granted, polling has done its job: keep watching through the
+        // system notifications, and start polling again only if it is revoked.
+        if now {
+            stopTimer()
+        } else {
+            startTimer()
+        }
     }
 
     func startPolling() {
+        installObservers()
+        startTimer()
+    }
+
+    private func startTimer() {
         guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refresh()
             }
         }
+    }
+
+    private func stopTimer() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func installObservers() {
+        guard !observesSystemChanges else { return }
+        observesSystemChanges = true
+
         // macOS caches the trust answer per process; the system broadcasts this
         // notification when Accessibility grants change. Refresh immediately so
         // the user never needs to relaunch after granting permission.

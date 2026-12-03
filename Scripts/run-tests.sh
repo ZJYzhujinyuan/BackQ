@@ -7,10 +7,19 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mktemp -d)/backq-tests"
 mkdir -p "$OUT"
 
-echo "Compiling checks…"
+echo "Compiling engine lifecycle checks…"
 swiftc -O \
   "$ROOT/BackQ/Core/EventTapController.swift" \
   "$ROOT/Scripts/tests/main.swift" \
   -o "$OUT/lifecycle"
 
+echo "Compiling permission dedupe checks…"
+swiftc -O \
+  "$ROOT/BackQ/Core/PermissionManager.swift" \
+  "$ROOT/Scripts/tests/permission/main.swift" \
+  -o "$OUT/permission"
+
+echo
 "$OUT/lifecycle"
+echo
+"$OUT/permission"

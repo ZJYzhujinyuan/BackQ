@@ -15,6 +15,10 @@ final class AppRuleStore: ObservableObject {
     @Published var includedBundleIDs: [String] { didSet { persist() } }
 
     private let defaults = UserDefaults.standard
+    /// LaunchServices lookups are not free and SwiftUI re-evaluates every row on
+    /// each render, so names and icons are resolved once per bundle ID.
+    private var nameCache: [String: String] = [:]
+    private var iconCache: [String: NSImage] = [:]
 
     init() {
         mode = Mode(rawValue: defaults.string(forKey: "ruleMode") ?? "") ?? .global
@@ -49,20 +53,29 @@ final class AppRuleStore: ObservableObject {
     }
 
     func displayName(for bundleID: String) -> String {
+        if let cached = nameCache[bundleID] { return cached }
+        let resolved: String
         if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID }),
            let name = running.localizedName {
-            return name
+            resolved = name
+        } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            resolved = FileManager.default.displayName(atPath: url.path)
+        } else {
+            resolved = bundleID
         }
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return FileManager.default.displayName(atPath: url.path)
-        }
-        return bundleID
+        nameCache[bundleID] = resolved
+        return resolved
     }
 
     func icon(for bundleID: String) -> NSImage {
+        if let cached = iconCache[bundleID] { return cached }
+        let resolved: NSImage
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return NSWorkspace.shared.icon(forFile: url.path)
+            resolved = NSWorkspace.shared.icon(forFile: url.path)
+        } else {
+            resolved = NSWorkspace.shared.icon(for: .applicationBundle)
         }
-        return NSWorkspace.shared.icon(for: .applicationBundle)
+        iconCache[bundleID] = resolved
+        return resolved
     }
 }
