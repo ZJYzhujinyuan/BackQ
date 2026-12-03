@@ -48,6 +48,10 @@ final class EventTapController {
     private var runLoopSource: CFRunLoopSource?
     private var threadRunLoop: CFRunLoop?
     private var thread: Thread?
+    /// When the last ⌘Q was intercepted. Used to swallow auto-repeat for a moment
+    /// after a quit, so a held key cannot chain-quit the app that becomes frontmost.
+    /// Only touched on the tap thread.
+    private var lastInterceptAt: CFAbsoluteTime = 0
 
     func updateConfig(_ newConfig: Config) {
         lock.lock()
@@ -163,41 +167,47 @@ final class EventTapController {
             return Unmanaged.passUnretained(event)
         }
 
-        // Holding ⌘Q must not chain-quit apps: swallow auto-repeat silently.
-        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-            return nil
-        }
-
         guard let front = NSWorkspace.shared.frontmostApplication,
               let bundleID = front.bundleIdentifier else {
             return Unmanaged.passUnretained(event)
         }
+        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
 
         // Optional guard: ⌘Q must not quit BackQ itself. Applies only while
         // BackQ is frontmost (window open); when the guard is off, the event
         // passes through and the system quits the app as usual.
         if bundleID == cfg.selfBundleID {
-            if cfg.blockSelfQuit {
-                onSelfQuitBlocked?()
-                return nil
-            }
-            return Unmanaged.passUnretained(event)
+            guard cfg.blockSelfQuit else { return Unmanaged.passUnretained(event) }
+            if !isRepeat { onSelfQuitBlocked?() }  // beep once, not on every repeat
+            return nil
         }
 
         if cfg.protectedBundleIDs.contains(bundleID) {
             return Unmanaged.passUnretained(event)
         }
+
+        // Scope first, auto-repeat second: an app that is not intercepted must
+        // receive the *whole* held-key stream, otherwise its own long-press ⁄
+        // repeat-count shortcut (the reason BackQ exists) silently breaks.
+        var inScope: Bool
         switch cfg.mode {
-        case .global:
-            if cfg.bundleIDs.contains(bundleID) {
-                return Unmanaged.passUnretained(event)
+        case .global: inScope = !cfg.bundleIDs.contains(bundleID)
+        case .list:   inScope = cfg.bundleIDs.contains(bundleID)
+        }
+        guard inScope else {
+            // Still swallow repeats briefly after an intercept: the target app
+            // just quit, this repeat may now reach a different front app and
+            // would otherwise chain-quit it.
+            if isRepeat, CFAbsoluteTimeGetCurrent() - lastInterceptAt < 1.0 {
+                return nil
             }
-        case .list:
-            if !cfg.bundleIDs.contains(bundleID) {
-                return Unmanaged.passUnretained(event)
-            }
+            return Unmanaged.passUnretained(event)
         }
 
+        // Holding ⌘Q must not chain-quit apps: swallow auto-repeat silently.
+        if isRepeat { return nil }
+
+        lastInterceptAt = CFAbsoluteTimeGetCurrent()
         onIntercept?(front.processIdentifier)
         return nil
     }
