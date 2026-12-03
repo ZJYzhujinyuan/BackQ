@@ -143,6 +143,8 @@ BackQ/
 
 [MIT](LICENSE) © 2026 Julian and BackQ contributors
 
+开发交接说明见 [HANDOFF.md](HANDOFF.md)。
+
 ---
 
 # BackQ (English)
