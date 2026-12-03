@@ -5,4 +5,5 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 *.iconset/
-.swiftpm/
+.swiftpm
+Versions/
