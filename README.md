@@ -51,6 +51,12 @@
 - **只走标准退出**：永不使用 `forceTerminate`，尊重每个应用自己的保存与确认流程。
 - 全部设置仅保存在本机 `UserDefaults`。
 
+## 不改动原有软件 / 免责声明
+
+- **不修改任何原有软件**：BackQ 不注入进程、不读写其他应用的文件、不修改它们的代码、配置或偏好设置，也不改变它们原有的快捷键与退出逻辑。它只是监听一次按键，然后替前台应用发出系统标准的退出请求（等同于你自己点 Dock 右键 → 退出）。
+- **无风险、可逆**：不开机自启、关掉窗口/退出应用即完全停止；从 `/Applications` 删除即彻底移除，系统恢复原状，无残留后台进程或系统改动。唯一使用的系统能力是辅助功能权限，用途仅限监听 `⌘Q` 这一个组合键。
+- **与任何第三方产品无关**：BackQ 是独立开发的开源项目，与腾讯微信（WeChat）、豆包（Doubao）、WorkBuddy 及其各自的开发公司、母公司、关联企业**没有任何隶属、合作、授权、赞助或背书关系**。README 与发布说明中提到这些产品名称，仅用于说明"哪些应用自带长按 ⌘Q 等门槛"这一兼容场景；相关名称与商标归各自权利人所有。BackQ 不针对、不破解、不绕过任何产品的安全机制，也不代表这些产品对自身行为的任何态度。
+
 ## 安装
 
 1. 从 Releases 下载 `BackQ-x.y.z-arm64.zip`，解压后建议拖入 `/Applications`。
@@ -146,6 +152,12 @@ BackQ/
 - Liquid Glass UI, Q-keycap icon, optional launch-at-login (off by default). Closing the window removes BackQ from the Dock while interception keeps running; reopen from Finder/Launchpad, or from the optional menu bar status icon (also off by default), which adds show-window / pause / quit actions and an optional "⌘Q never quits BackQ" guard.
 - **Fully offline**: zero network APIs, no telemetry, no uploads. Not a keylogger — the tap inspects one key combination and nothing else; the session log lives in memory only.
 - No process injection, no file modification of other apps, no SIP changes, no private APIs.
+
+## No modification of other software / Disclaimer
+
+- **It changes nothing in the apps you quit.** BackQ does not inject into processes, does not read or write other apps' files, code, settings or preferences, and does not alter their shortcuts or quit logic. It observes one key press and asks the frontmost app for a standard system quit — the same thing you get from Dock → Quit.
+- **No risk, fully reversible.** No daemon, no background agent beyond the app itself; close the window or quit and interception stops instantly. Delete it from `/Applications` and nothing is left behind — no system modifications, no leftovers. The only system capability used is Accessibility, scoped to observing the single `⌘Q` combination.
+- **Not affiliated with any third-party product.** BackQ is an independent open-source project with **no affiliation, partnership, authorization, sponsorship or endorsement** by/for Tencent WeChat, Doubao, WorkBuddy, or their respective companies, parents or affiliates. Those names appear only to describe the compatibility scenario (apps that gate `⌘Q` behind a "hold to quit" gesture); all names and trademarks belong to their owners. BackQ does not target, crack or bypass any product's security mechanisms, and says nothing about those products' own policies.
 
 Requires macOS 26.0+ on Apple Silicon and the Accessibility permission. Build with `./Scripts/build-release.sh` (Xcode 26+). MIT licensed.
 

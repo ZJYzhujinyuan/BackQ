@@ -1,5 +1,13 @@
 # Changelog
 
+## 未发布 / Unreleased
+
+- README 新增「不改动原有软件 / 免责声明」章节：明确 BackQ 不注入进程、不读写其他应用的文件与配置、不改变其快捷键与退出逻辑，仅发送系统标准退出请求；卸载后系统恢复原状。
+- 明确 BackQ 为独立开源项目，与腾讯微信、豆包、WorkBuddy 及其关联公司无任何隶属、合作、授权或背书关系；名称仅用于说明兼容场景。
+
+- README: new "No modification of other software / Disclaimer" section — BackQ does not inject, does not touch other apps' files or preferences, and only sends standard system quit requests; uninstalling leaves nothing behind.
+- Explicitly independent from Tencent WeChat, Doubao, WorkBuddy and their affiliates — names are used only to describe the compatibility scenario.
+
 ## 0.2.0 (2026-12-03)
 
 - 关窗后**不再保留在 Dock**：窗口隐藏、Dock 图标消失、⌘Q 接管继续在后台运行；从访达/启动台再次打开或点菜单栏图标即恢复窗口。
