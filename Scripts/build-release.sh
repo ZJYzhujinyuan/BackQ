@@ -1,5 +1,5 @@
 #!/bin/bash
-# BackQ release build: arm64, zipped for GitHub Releases.
+# BackQ release build: arm64, shipped as a DMG (drag to Applications, no unzip step).
 # Signing: prefers a local stable identity ("BackQ Dev") if present, because
 # macOS Accessibility grants are bound to the code-signing requirement. With a
 # stable certificate the grant survives rebuilds; ad-hoc signatures change
@@ -26,7 +26,23 @@ fi
 
 mkdir -p "$ROOT/dist"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$ROOT/dist/BackQ-$VERSION-arm64.zip"
+
+STAGE="$(mktemp -d)"
+cp -R "$APP" "$STAGE/BackQ.app"
+ln -s /Applications "$STAGE/Applications"
+cat > "$STAGE/How to install.txt" <<EOF
+BackQ $VERSION
+
+1. Drag BackQ.app onto the Applications folder in this window.
+2. Open BackQ from Applications (right-click -> Open the first time, it is signed locally, not notarized).
+3. Grant Accessibility permission: System Settings -> Privacy & Security -> Accessibility -> enable BackQ.
+
+Nothing else to install. Delete BackQ from Applications to uninstall completely.
+EOF
+DMG="$ROOT/dist/BackQ-$VERSION-arm64.dmg"
+rm -f "$DMG"
+hdiutil create -volname "BackQ $VERSION" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
+rm -rf "$STAGE"
 
 echo "Done: $APP"
-echo "Zip:  $ROOT/dist/BackQ-$VERSION-arm64.zip"
+echo "DMG:  $DMG"

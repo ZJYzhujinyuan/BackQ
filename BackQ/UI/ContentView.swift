@@ -9,26 +9,60 @@ struct ContentView: View {
     @EnvironmentObject var lang: LanguageManager
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                header
-                statusCard
-                if !permission.isTrusted { permissionCard }
-                scopeCard
-                languageCard
-                settingsCard
-                sessionCard
-                footer
+        ZStack(alignment: .bottom) {
+            ScrollView {
+                VStack(spacing: 14) {
+                    header
+                    statusCard
+                    if !permission.isTrusted { permissionCard }
+                    scopeCard
+                    languageCard
+                    settingsCard
+                    sessionCard
+                    footer
+                }
+                .padding(18)
+                .padding(.bottom, 56)
             }
-            .padding(18)
+            floatingBar
+                .padding(.horizontal, 18)
+                .padding(.bottom, 14)
         }
         .frame(width: 480, height: 720)
     }
 
+    /// 全窗唯一的玻璃层：悬浮在内容之上、承载主操作的底栏。
+    private var floatingBar: some View {
+        HStack(spacing: 10) {
+            Circle().fill(statusColor).frame(width: 8, height: 8)
+            Text(statusText).font(.callout.weight(.semibold))
+            Spacer(minLength: 12)
+            Button {
+                model.takeoverEnabled.toggle()
+            } label: {
+                Label(
+                    model.takeoverEnabled ? lang.string("action.pause") : lang.string("action.enable"),
+                    systemImage: model.takeoverEnabled ? "pause.fill" : "play.fill"
+                )
+                .font(.callout.weight(.medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Color.primary.opacity(0.10), in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 10)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .capsule)
+    }
+
     private var header: some View {
         HStack(spacing: 14) {
-            Image(nsImage: NSImage(named: "LogoMark") ?? NSImage())
+            Image("LogoMark")
                 .resizable()
+                .interpolation(.high)
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
@@ -54,45 +88,27 @@ struct ContentView: View {
     }
 
     private var statusCard: some View {
-        GlassCard {
+        Card {
             HStack(spacing: 8) {
-                Circle().fill(statusColor).frame(width: 10, height: 10)
-                Text(statusText).font(.headline)
-                Spacer()
                 if permission.isTrusted {
                     Label(lang.string("permission.granted"), systemImage: "checkmark.seal.fill")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            }
-            HStack {
-                Spacer()
-                Button {
-                    model.takeoverEnabled.toggle()
-                } label: {
-                    Label(
-                        model.takeoverEnabled ? lang.string("action.pause") : lang.string("action.enable"),
-                        systemImage: model.takeoverEnabled ? "pause.fill" : "play.fill"
-                    )
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 8)
-                }
-                .buttonStyle(.glass)
-            }
-            HStack {
+                Spacer(minLength: 12)
                 Text(lang.string("session.title")).font(.caption).foregroundStyle(.secondary)
-                Spacer()
                 Text(String(format: lang.string("session.count"), "\(model.sessionCount)"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
             }
             Text(lang.string("status.closeHint"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var permissionCard: some View {
-        GlassCard {
+        Card {
             Label(lang.string("permission.title"), systemImage: "lock.shield")
                 .font(.headline)
             Text(lang.string("permission.body"))
@@ -103,11 +119,11 @@ struct ContentView: View {
                 Button(lang.string("permission.openSettings")) {
                     permission.openSystemSettings()
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.borderedProminent)
                 Button(lang.string("permission.recheck")) {
                     permission.refresh()
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.bordered)
             }
         }
     }
@@ -127,24 +143,38 @@ struct ContentView: View {
             .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
     }
 
+    /// 系统分段控件：材质、键盘操作与 AX 状态全部交给系统。
+    private var scopeSwitch: some View {
+        Picker("", selection: $rules.mode) {
+            Text(lang.string("scope.global")).tag(AppRuleStore.Mode.global)
+            Text(lang.string("scope.list")).tag(AppRuleStore.Mode.list)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+
     private var scopeCard: some View {
-        GlassCard {
-            Text(lang.string("scope.title")).font(.headline)
-            Picker("", selection: $rules.mode) {
-                Text(lang.string("scope.global")).tag(AppRuleStore.Mode.global)
-                Text(lang.string("scope.list")).tag(AppRuleStore.Mode.list)
+        Card {
+            HStack(spacing: 12) {
+                Text(lang.string("scope.title")).font(.headline)
+                Spacer(minLength: 12)
+                scopeSwitch
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             Text(lang.string(rules.mode == .global ? "scope.global.hint" : "scope.list.hint"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(lang.string(rules.mode == .global ? "list.excluded" : "list.included"))
                 .font(.subheadline).bold()
+                .padding(.top, 2)
             if currentList.isEmpty {
-                Text(lang.string("list.empty"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 0) {
+                    Text(lang.string("list.empty"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 12)
+                    addAppMenu
+                }
             } else {
                 ForEach(currentList, id: \.self) { bundleID in
                     HStack(spacing: 10) {
@@ -155,7 +185,7 @@ struct ContentView: View {
                             Text(rules.displayName(for: bundleID)).font(.callout)
                             Text(bundleID).font(.caption2).foregroundStyle(.secondary)
                         }
-                        Spacer()
+                        Spacer(minLength: 12)
                         Button {
                             rules.remove(bundleID)
                         } label: {
@@ -166,19 +196,9 @@ struct ContentView: View {
                         .help(lang.string("list.remove"))
                     }
                 }
-            }
-            HStack {
-                Spacer()
-                Menu {
-                    ForEach(runningAppsToAdd, id: \.processIdentifier) { app in
-                        Button(app.localizedName ?? app.bundleIdentifier ?? "?") {
-                            if let bundleID = app.bundleIdentifier {
-                                rules.add(bundleID)
-                            }
-                        }
-                    }
-                } label: {
-                    Label(lang.string("list.add"), systemImage: "plus")
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    addAppMenu
                 }
             }
             Text(lang.string("protected.note"))
@@ -187,8 +207,22 @@ struct ContentView: View {
         }
     }
 
+    private var addAppMenu: some View {
+        Menu {
+            ForEach(runningAppsToAdd, id: \.processIdentifier) { app in
+                Button(app.localizedName ?? app.bundleIdentifier ?? "?") {
+                    if let bundleID = app.bundleIdentifier {
+                        rules.add(bundleID)
+                    }
+                }
+            }
+        } label: {
+            Label(lang.string("list.add"), systemImage: "plus")
+        }
+    }
+
     private var languageCard: some View {
-        GlassCard {
+        Card {
             HStack {
                 Text(lang.string("language.title")).font(.headline)
                 Spacer()
@@ -207,51 +241,90 @@ struct ContentView: View {
     }
 
     private var settingsCard: some View {
-        GlassCard {
+        Card {
             Text(lang.string("settings.title")).font(.headline)
-            Toggle(lang.string("settings.launchAtLogin"), isOn: Binding(
+
+            settingRow(lang.string("settings.appearance")) {
+                Picker("", selection: $model.appearanceMode) {
+                    Text(lang.string("settings.dark")).tag(AppearanceMode.dark)
+                    Text(lang.string("settings.light")).tag(AppearanceMode.light)
+                    Text(lang.string("settings.auto")).tag(AppearanceMode.system)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+            }
+            Text(lang.string("settings.appearanceHint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Divider().opacity(0.4)
+
+            settingRow(lang.string("settings.launchAtLogin"), isOn: Binding(
                 get: { loginItem.isEnabled },
                 set: { loginItem.setEnabled($0) }
             ))
-            .toggleStyle(.switch)
             Text(lang.string("settings.launchHint"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let error = loginItem.errorMessage {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
 
             Divider().opacity(0.4)
 
-            Toggle(lang.string("settings.statusBar"), isOn: $model.showStatusBar)
-                .toggleStyle(.switch)
+            settingRow(lang.string("settings.statusBar"), isOn: $model.showStatusBar)
             Text(lang.string("settings.statusBarHint"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Divider().opacity(0.4)
 
-            Toggle(lang.string("settings.quitGuard"), isOn: $model.quitGuardEnabled)
-                .toggleStyle(.switch)
+            settingRow(lang.string("settings.quitGuard"), isOn: $model.quitGuardEnabled)
             Text(lang.string("settings.quitGuardHint"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Divider().opacity(0.4)
 
-            HStack {
-                Spacer()
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 Button(lang.string("action.quitApp")) {
                     NSApp.terminate(nil)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
                 .foregroundStyle(.red)
             }
         }
     }
 
+    /// 标签左、任意控件右，所有控件落在同一条右侧基线上。
+    private func settingRow<Trailing: View>(_ title: String,
+                                            @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 0) {
+            Text(title)
+            Spacer(minLength: 12)
+            trailing()
+        }
+    }
+
+    /// 标签左、控件右，所有开关的控制点落在同一条右侧基线上。
+    private func settingRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 0) {
+            Text(title)
+            Spacer(minLength: 12)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+    }
+
     private var sessionCard: some View {
-        GlassCard {
+        Card {
             Text(lang.string("log.title")).font(.headline)
             if model.recentEvents.isEmpty {
                 Text(lang.string("log.empty"))
@@ -269,6 +342,7 @@ struct ContentView: View {
                             .foregroundStyle(.secondary)
                         Text(event.date, format: .dateTime.hour().minute().second())
                             .font(.caption2)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -290,14 +364,18 @@ struct ContentView: View {
     }
 }
 
-/// Liquid Glass card container (macOS 26+).
-struct GlassCard<Content: View>: View {
+/// 内容层卡片：用标准材质而不是 Liquid Glass（玻璃层只留给悬浮控件）。
+struct Card<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content() }
+        VStack(alignment: .leading, spacing: 12) { content() }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
+            )
     }
 }

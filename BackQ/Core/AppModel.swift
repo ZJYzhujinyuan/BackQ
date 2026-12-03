@@ -4,6 +4,20 @@ import os
 
 /// Central coordinator: wires permission state, user rules and the event tap,
 /// and performs standard quits. All state lives in memory or local UserDefaults.
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case dark, light, system
+
+    var id: String { rawValue }
+
+    var localizationKey: String {
+        switch self {
+        case .dark: "settings.dark"
+        case .light: "settings.light"
+        case .system: "settings.auto"
+        }
+    }
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     enum EngineState: Equatable {
@@ -39,6 +53,14 @@ final class AppModel: ObservableObject {
             reconfigure()
         }
     }
+    /// Appearance chosen from a menu: dark, light, or follow the system.
+    /// Defaults to light so a fresh install keeps the restrained look.
+    @Published var appearanceMode: AppearanceMode {
+        didSet {
+            defaults.set(appearanceMode.rawValue, forKey: "appearanceMode")
+            applyAppearance()
+        }
+    }
     @Published private(set) var engineState: EngineState = .stopped
     @Published private(set) var sessionCount: Int = 0
     @Published private(set) var recentEvents: [QuitEvent] = []
@@ -67,6 +89,16 @@ final class AppModel: ObservableObject {
         takeoverEnabled = defaults.object(forKey: "takeoverEnabled") as? Bool ?? true
         showStatusBar = defaults.object(forKey: "showStatusBar") as? Bool ?? false
         quitGuardEnabled = defaults.object(forKey: "quitGuardEnabled") as? Bool ?? false
+        if let raw = defaults.string(forKey: "appearanceMode"),
+           let mode = AppearanceMode(rawValue: raw) {
+            appearanceMode = mode
+        } else if defaults.bool(forKey: "appearanceAuto") {
+            appearanceMode = .system
+        } else if defaults.bool(forKey: "appearanceDark") {
+            appearanceMode = .dark
+        } else {
+            appearanceMode = .light
+        }
 
         tap.onIntercept = { [weak self] pid in
             DispatchQueue.main.async {
@@ -110,7 +142,21 @@ final class AppModel: ObservableObject {
             permission.promptSystemDialog()
         }
         reconfigure()
+        applyAppearance()
         logger.info("BackQ launched, accessibility trusted=\(self.permission.isTrusted)")
+    }
+
+    /// Drives the whole app (window chrome, popovers, menu bar item menus).
+    func applyAppearance() {
+        let resolved: NSAppearance?
+        switch appearanceMode {
+        case .system: resolved = nil
+        case .light: resolved = NSAppearance(named: .aqua)
+        case .dark: resolved = NSAppearance(named: .darkAqua)
+        }
+        DispatchQueue.main.async {
+            NSApp.appearance = resolved
+        }
     }
 
     var isActivelyIntercepting: Bool {

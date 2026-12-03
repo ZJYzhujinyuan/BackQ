@@ -59,8 +59,9 @@
 
 ## 安装
 
-1. 从 Releases 下载 `BackQ-x.y.z-arm64.zip`，解压后建议拖入 `/Applications`。
-2. 首次打开：右键 → 打开（本地构建为 ad-hoc 签名，未公证；从源码构建 likewise）。
+1. 从 Releases 下载 `BackQ-x.y.z-arm64.dmg`，双击打开磁盘映像。
+2. 把窗口里的 **BackQ** 拖到旁边的 **Applications** 文件夹（拖一下即可，无需解压或安装器）。
+3. 首次打开：右键 → 打开（本地构建为 ad-hoc 签名，未公证；从源码构建 likewise）。
 3. 按应用内引导授予**辅助功能（Accessibility）权限**：系统设置 → 隐私与安全性 → 辅助功能 → 启用 BackQ。这是拦截按键的唯一必需权限。授权生效后应用监听系统通知**即时刷新，无需重启**。
 
 ## 权限与代码签名（重要）
@@ -91,7 +92,7 @@ security import backq-dev.p12 -k ~/Library/Keychains/login.keychain-db \
 要求：macOS 26+（Apple Silicon）、Xcode 26+。
 
 ```bash
-# 一键构建 + 签名（优先本地 BackQ Dev 身份，否则 ad-hoc）+ 打包 zip
+# 一键构建 + 签名（优先本地 BackQ Dev 身份，否则 ad-hoc）+ 生成 DMG
 ./Scripts/build-release.sh
 
 # 或手动
