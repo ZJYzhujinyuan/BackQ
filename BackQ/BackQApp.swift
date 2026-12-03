@@ -46,9 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                self?.showMainWindow()
-            }
+            self?.showMainWindow()
         }
     }
 
@@ -61,23 +59,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showMainWindow() {
         NSApp.setActivationPolicy(.regular)
-        installCloseProxy()
         guard let window = mainWindow else { return }
+        installCloseProxy(for: window)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Single scene window: match SwiftUI's scene identifier instead of taking
+    /// whatever happens to be first in `NSApp.windows` (panels, sheets, dialogs).
     private var mainWindow: NSWindow? {
-        if let appWindow = NSApp.windows.first(where: {
-            $0.identifier?.rawValue.contains("AppWindow") == true
-        }) {
-            return appWindow
+        let sceneWindows = NSApp.windows.filter { window in
+            guard !(window is NSPanel) else { return false }
+            let id = window.identifier?.rawValue ?? ""
+            // SwiftUI 6 tags a `Window(id:)` scene window as "main"; older
+            // WindowGroup windows carried "...AppWindow-1". Accept both.
+            return id == "main" || id.contains("AppWindow") || id.hasPrefix("main-")
         }
-        return NSApp.windows.first { $0.canBecomeMain && !($0 is NSPanel) }
+        if let main = sceneWindows.first(where: { $0.isMainWindow }) ?? sceneWindows.first {
+            return main
+        }
+        return NSApp.windows.first {
+            !($0 is NSPanel) && $0.canBecomeMain && $0.isVisible
+        }
     }
 
-    private func hideMainWindow() {
-        guard let window = mainWindow else { return }
+    private func hide(window: NSWindow) {
         window.orderOut(nil)
         NSApp.setActivationPolicy(.accessory)
     }
@@ -85,43 +91,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Intercepts every close path (red traffic light, ⌘W, AppleScript close)
     /// at the delegate level. SwiftUI's own delegate keeps receiving all other
     /// callbacks through this thin proxy.
-    private func installCloseProxy() {
-        guard let window = mainWindow,
-              let original = window.delegate as? NSWindowDelegate else { return }
+    private func installCloseProxy(for window: NSWindow) {
+        guard let original = window.delegate else { return }
 
         let key = ObjectIdentifier(window)
         if let existing = closeProxies[key], window.delegate === existing { return }
 
-        let proxy = HideOnCloseProxy(original: original) { [weak self] in
+        let proxy = HideOnCloseProxy(original: original) { [weak self] closingWindow in
             guard let self else { return true }
             if self.isTerminating { return true }
-            self.hideMainWindow()
+            self.hide(window: closingWindow)
             return false
         }
         closeProxies[key] = proxy
         window.delegate = proxy
+    }
+
+    private func installCloseProxy() {
+        guard let window = mainWindow else { return }
+        installCloseProxy(for: window)
     }
 }
 
 /// Forwards everything to SwiftUI's window delegate, except ordinary closing,
 /// which we turn into hiding.
 private final class HideOnCloseProxy: NSObject, NSWindowDelegate {
-    private weak var original: NSWindowDelegate?
-    private let onShouldClose: () -> Bool
+    /// Held strongly on purpose: `NSWindow.delegate` is already a weak
+    /// reference, so storing the original weakly here made a double-weak
+    /// chain. SwiftUI's delegate could be released at any time and every
+    /// forwarded callback would silently stop reaching it.
+    private let original: NSWindowDelegate
+    private let onShouldClose: (NSWindow) -> Bool
 
-    init(original: NSWindowDelegate, onShouldClose: @escaping () -> Bool) {
+    init(original: NSWindowDelegate, onShouldClose: @escaping (NSWindow) -> Bool) {
         self.original = original
         self.onShouldClose = onShouldClose
         super.init()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        onShouldClose()
+        onShouldClose(sender)
     }
 
     override func responds(to aSelector: Selector!) -> Bool {
         if super.responds(to: aSelector) { return true }
-        return original?.responds(to: aSelector) ?? false
+        return original.responds(to: aSelector)
     }
 
     override func forwardingTarget(for aSelector: Selector!) -> Any? {
@@ -136,7 +150,9 @@ struct BackQApp: App {
     @StateObject private var lang = LanguageManager.shared
 
     var body: some Scene {
-        WindowGroup {
+        // Single-instance scene: no ⌘N, no second window that would fight the
+        // preserved one for "the main window".
+        Window(lang.string("app.title"), id: "main") {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(model.rules)
@@ -148,5 +164,8 @@ struct BackQApp: App {
                 .navigationTitle(lang.string("app.title"))
         }
         .windowResizability(.contentSize)
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+        }
     }
 }
