@@ -21,7 +21,7 @@
 
 **BackQ 把 `⌘Q` 的原始语义还给你**：按一下，当前应用立即走标准退出流程——就像从 Dock 右键退出一样干净利落。
 
-## 功能（0.3）
+## 功能（0.3.1）
 
 - **⌘Q 接管引擎**：系统级拦截精确的 `⌘Q`（不影响 `⌘⇧Q`、`⌘⌥Q` 等其他组合），代为发送标准退出请求。目标应用自己的"未保存更改"等确认弹窗**完全保留**，绝不强杀。
 - **两种接管范围**：
@@ -85,7 +85,7 @@ security import backq-dev.p12 -k ~/Library/Keychains/login.keychain-db \
   -P changeit -T /usr/bin/codesign
 ```
 
-`Scripts/build-release.sh` 检测到名为 `BackQ Dev` 的本地签名身份时自动优先使用，否则回退 ad-hoc。**下载 Release 的普通用户不受影响**：每个发布版本授权一次即可。
+`Scripts/build-release.sh` 检测到名为 `BackQ Dev` 的本地签名身份时自动优先使用，其次用 Apple Development，都没有才回退 ad-hoc。**下载 Release 的普通用户不受影响**：从 0.3.0 升级到 0.3.1 需要重新授权一次（签名身份变了），此后同一证书的版本升级会保留授权。
 
 ## 从源码构建
 
