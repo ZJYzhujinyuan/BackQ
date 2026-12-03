@@ -164,8 +164,5 @@ struct BackQApp: App {
                 .navigationTitle(lang.string("app.title"))
         }
         .windowResizability(.contentSize)
-        .commands {
-            CommandGroup(replacing: .newItem) {}
-        }
     }
 }
