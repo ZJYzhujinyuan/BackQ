@@ -80,7 +80,9 @@ rm -rf "$STAGE"
 
 SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
 SIZE="$(stat -f%z "$DMG")"
-echo "$SHA  $DMG" > "$DMG.sha256"
+# Record the bare file name so downloaders can run `shasum -a 256 -c` next to
+# the downloaded DMG (an absolute local path would make the check fail).
+( cd "$ROOT/dist" && printf '%s  %s\n' "$SHA" "$(basename "$DMG")" > "$(basename "$DMG").sha256" )
 
 echo
 echo "Done:   $APP"
