@@ -34,9 +34,14 @@ final class PermissionManager: ObservableObject {
         }
     }
 
+    /// Installs the system observers and starts the 1 Hz probe only when the
+    /// permission is still missing. Launching with the grant already in place is
+    /// the common case, and must not leave a timer running forever.
     func startPolling() {
         installObservers()
-        startTimer()
+        if !isTrusted {
+            startTimer()
+        }
     }
 
     private func startTimer() {

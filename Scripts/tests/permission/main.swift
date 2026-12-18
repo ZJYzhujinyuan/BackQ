@@ -48,6 +48,13 @@ await MainActor.run {
     expect(manager.isPolling, "polling resumes after revocation")
 
     subscription.cancel()
+
+    // Launching on a machine where the grant already exists is the common case:
+    // no 1 Hz timer may be left running in that state.
+    let alreadyTrusted = PermissionManager(trustProvider: { true })
+    alreadyTrusted.startPolling()
+    expect(alreadyTrusted.isTrusted, "already-granted launch reports trusted")
+    expect(!alreadyTrusted.isPolling, "no poll timer starts when permission is already granted")
 }
 
 print(failures == 0 ? "PASS (\(checks) checks)" : "FAILED (\(failures)/\(checks) checks)")
