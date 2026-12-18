@@ -7,3 +7,5 @@ xcuserdata/
 *.iconset/
 .swiftpm
 Versions/
+# Local promo-video workspace (16 GB of render output, never part of the app)
+promo/
