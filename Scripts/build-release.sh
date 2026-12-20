@@ -7,6 +7,13 @@
 # falls back to ad-hoc when none exists.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Versioned layout: when the project lives in <workspace>/Versions/<version>/,
+# keep release artifacts in the shared <workspace>/dist/ directory.
+if [[ "$(basename "$(dirname "$ROOT")")" == "Versions" ]]; then
+  DIST="$(cd "$ROOT/../.." && pwd)/dist"
+else
+  DIST="$ROOT/dist"
+fi
 
 xcodebuild \
   -project "$ROOT/BackQ.xcodeproj" \
@@ -54,7 +61,7 @@ if [[ "$LIBS" != "arm64" ]]; then
   exit 1
 fi
 
-mkdir -p "$ROOT/dist"
+mkdir -p "$DIST"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 
 STAGE="$(mktemp -d)"
@@ -73,7 +80,7 @@ Signed with a stable identity, so future updates keep the permission (an ad-hoc
 signature would invalidate it and require re-granting).
 Delete BackQ from Applications to uninstall completely.
 EOF
-DMG="$ROOT/dist/BackQ-$VERSION-arm64.dmg"
+DMG="$DIST/BackQ-$VERSION-arm64.dmg"
 rm -f "$DMG"
 hdiutil create -volname "BackQ $VERSION" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
 rm -rf "$STAGE"
@@ -82,7 +89,7 @@ SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
 SIZE="$(stat -f%z "$DMG")"
 # Record the bare file name so downloaders can run `shasum -a 256 -c` next to
 # the downloaded DMG (an absolute local path would make the check fail).
-( cd "$ROOT/dist" && printf '%s  %s\n' "$SHA" "$(basename "$DMG")" > "$(basename "$DMG").sha256" )
+( cd "$DIST" && printf '%s  %s\n' "$SHA" "$(basename "$DMG")" > "$(basename "$DMG").sha256" )
 
 echo
 echo "Done:   $APP"
