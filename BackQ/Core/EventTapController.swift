@@ -30,6 +30,76 @@ struct EngineLifecycle {
     }
 }
 
+/// Pure ⌘Q decision table. Deliberately free of CoreGraphics/AppKit so the
+/// whole interception matrix can be unit-tested without accessibility permission.
+struct QuitDecisionEngine {
+    enum Verdict: Equatable {
+        case passThrough     // let the system deliver the event untouched
+        case swallow         // consume the event silently
+        case intercept       // consume and send a standard quit to the target app
+        case blockSelfQuit   // consume and beep once (⌘Q on BackQ itself, guard on)
+    }
+
+    /// Keep swallowing repeats for a moment after a takeover so a held key
+    /// cannot chain-quit the app that becomes frontmost next.
+    static let repeatWindow: Double = 1.0
+
+    private var lastInterceptAt: Double?
+
+    mutating func decide(
+        keycode: Int64,
+        command: Bool,
+        shift: Bool,
+        option: Bool,
+        control: Bool,
+        isRepeat: Bool,
+        targetBundleID: String?,
+        config: EventTapController.Config,
+        now: Double
+    ) -> Verdict {
+        // kVK_ANSI_Q == 12 is the only key BackQ ever looks at; exact ⌘Q only.
+        guard keycode == 12,
+              command, !shift, !option, !control,
+              config.enabled,
+              let bundleID = targetBundleID else {
+            return .passThrough
+        }
+
+        if bundleID == config.selfBundleID {
+            guard config.blockSelfQuit else { return .passThrough }
+            return isRepeat ? .swallow : .blockSelfQuit
+        }
+
+        if config.protectedBundleIDs.contains(bundleID) {
+            return .passThrough
+        }
+
+        // Scope first, auto-repeat second: an app that is not intercepted must
+        // receive the *whole* held-key stream, otherwise its own long-press
+        // repeat-count shortcut (the reason BackQ exists) silently breaks.
+        let inScope: Bool
+        switch config.mode {
+        case .global: inScope = !config.bundleIDs.contains(bundleID)
+        case .list:   inScope = config.bundleIDs.contains(bundleID)
+        }
+        guard inScope else {
+            // Still swallow repeats briefly after an intercept: the target app
+            // just quit, this repeat may now reach a different front app and
+            // would otherwise chain-quit it.
+            if isRepeat, let last = lastInterceptAt, now - last < Self.repeatWindow {
+                return .swallow
+            }
+            return .passThrough
+        }
+
+        // Holding ⌘Q must not chain-quit apps: swallow auto-repeat silently.
+        if isRepeat { return .swallow }
+
+        lastInterceptAt = now
+        return .intercept
+    }
+}
+
 /// System-wide ⌘Q interception engine.
 ///
 /// Design notes:
@@ -84,10 +154,8 @@ final class EventTapController {
     /// generation it belongs to, so a late "running" from a previous start can
     /// never overwrite a newer "stopped" in the UI.
     private var lifecycle = EngineLifecycle()
-    /// When the last ⌘Q was intercepted. Used to swallow auto-repeat for a moment
-    /// after a quit, so a held key cannot chain-quit the app that becomes frontmost.
-    /// Only touched on the tap thread.
-    private var lastInterceptAt: CFAbsoluteTime = 0
+    /// Pure ⌘Q decision state. Only touched on the tap thread.
+    private var decision = QuitDecisionEngine()
 
     func updateConfig(_ newConfig: Config) {
         lock.lock()
@@ -191,8 +259,10 @@ final class EventTapController {
     /// Clears the engine after tapEnable/tapCreate failed and reports the failure
     /// for that generation only.
     private func fail(generation gen: Int, tap failedTap: CFMachPort, source: CFRunLoopSource) {
+        var runLoopToStop: CFRunLoop?
         lock.lock()
         if lifecycle.generation == gen, tap == failedTap {
+            runLoopToStop = threadRunLoop
             tap = nil
             runLoopSource = nil
             threadRunLoop = nil
@@ -201,6 +271,9 @@ final class EventTapController {
         lock.unlock()
         CFRunLoopSourceInvalidate(source)
         CFMachPortInvalidate(failedTap)
+        if let runLoopToStop {
+            CFRunLoopStop(runLoopToStop)
+        }
         report(.failed, generation: gen)
     }
 
@@ -222,16 +295,19 @@ final class EventTapController {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
             let currentTap = tap
+            let currentSource = runLoopSource
             let gen = lifecycle.generation
             lock.unlock()
-            if let currentTap {
+            if let currentTap, let currentSource {
                 CGEvent.tapEnable(tap: currentTap, enable: true)
                 if CGEvent.tapIsEnabled(tap: currentTap) {
                     logger.debug("event tap re-enabled after system disable")
                 } else {
-                    // Permission is gone or the port is dead: stop pretending we run.
-                    logger.error("event tap could not be re-enabled")
-                    report(.failed, generation: gen)
+                    // Permission is gone or the port is dead. Clear every piece
+                    // of engine state through fail() so a later retry can start
+                    // a fresh tap instead of hitting `guard tap == nil`.
+                    logger.error("event tap could not be re-enabled; clearing engine for retry")
+                    fail(generation: gen, tap: currentTap, source: currentSource)
                 }
             }
             return Unmanaged.passUnretained(event)
@@ -241,70 +317,55 @@ final class EventTapController {
             return Unmanaged.passUnretained(event)
         }
 
-        // kVK_ANSI_Q == 12. This is the only keycode BackQ ever looks at.
-        guard event.getIntegerValueField(.keyboardEventKeycode) == 12 else {
-            return Unmanaged.passUnretained(event)
-        }
-
-        // Exact ⌘Q only: never touch ⌘⇧Q / ⌘⌥Q / ⌘⌃Q or plain Q.
-        let flags = event.flags
-        guard flags.contains(.maskCommand),
-              !flags.contains(.maskShift),
-              !flags.contains(.maskAlternate),
-              !flags.contains(.maskControl) else {
-            return Unmanaged.passUnretained(event)
-        }
-
         lock.lock()
         let cfg = config
         lock.unlock()
-        guard cfg.enabled else {
-            return Unmanaged.passUnretained(event)
-        }
 
-        guard let front = NSWorkspace.shared.frontmostApplication,
-              let bundleID = front.bundleIdentifier else {
-            return Unmanaged.passUnretained(event)
-        }
+        let target = targetApplication(for: event)
+        let flags = event.flags
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
 
-        // Optional guard: ⌘Q must not quit BackQ itself. Applies only while
-        // BackQ is frontmost (window open); when the guard is off, the event
-        // passes through and the system quits the app as usual.
-        if bundleID == cfg.selfBundleID {
-            guard cfg.blockSelfQuit else { return Unmanaged.passUnretained(event) }
-            if !isRepeat { onSelfQuitBlocked?() }  // beep once, not on every repeat
+        let verdict = decision.decide(
+            keycode: event.getIntegerValueField(.keyboardEventKeycode),
+            command: flags.contains(.maskCommand),
+            shift: flags.contains(.maskShift),
+            option: flags.contains(.maskAlternate),
+            control: flags.contains(.maskControl),
+            isRepeat: isRepeat,
+            targetBundleID: target?.bundleIdentifier,
+            config: cfg,
+            now: CFAbsoluteTimeGetCurrent()
+        )
+
+        switch verdict {
+        case .passThrough:
+            return Unmanaged.passUnretained(event)
+        case .swallow:
+            return nil
+        case .blockSelfQuit:
+            onSelfQuitBlocked?()  // beep once, not on every repeat
+            return nil
+        case .intercept:
+            guard let target, let bundleID = target.bundleIdentifier else {
+                return Unmanaged.passUnretained(event)
+            }
+            onIntercept?(target.processIdentifier, bundleID)
             return nil
         }
+    }
 
-        if cfg.protectedBundleIDs.contains(bundleID) {
-            return Unmanaged.passUnretained(event)
+    /// The app this key event is addressed to. The event's target pid is more
+    /// accurate than `NSWorkspace.frontmostApplication` when apps switch
+    /// quickly; fall back to the frontmost app for synthetic events without one.
+    private func targetApplication(for event: CGEvent) -> NSRunningApplication? {
+        let pid = pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
+        if pid > 0,
+           let app = NSRunningApplication(processIdentifier: pid),
+           !app.isTerminated,
+           app.bundleIdentifier != nil {
+            return app
         }
-
-        // Scope first, auto-repeat second: an app that is not intercepted must
-        // receive the *whole* held-key stream, otherwise its own long-press ⁄
-        // repeat-count shortcut (the reason BackQ exists) silently breaks.
-        var inScope: Bool
-        switch cfg.mode {
-        case .global: inScope = !cfg.bundleIDs.contains(bundleID)
-        case .list:   inScope = cfg.bundleIDs.contains(bundleID)
-        }
-        guard inScope else {
-            // Still swallow repeats briefly after an intercept: the target app
-            // just quit, this repeat may now reach a different front app and
-            // would otherwise chain-quit it.
-            if isRepeat, CFAbsoluteTimeGetCurrent() - lastInterceptAt < 1.0 {
-                return nil
-            }
-            return Unmanaged.passUnretained(event)
-        }
-
-        // Holding ⌘Q must not chain-quit apps: swallow auto-repeat silently.
-        if isRepeat { return nil }
-
-        lastInterceptAt = CFAbsoluteTimeGetCurrent()
-        onIntercept?(front.processIdentifier, bundleID)
-        return nil
+        return NSWorkspace.shared.frontmostApplication
     }
 }
 

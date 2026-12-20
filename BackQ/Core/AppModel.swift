@@ -53,6 +53,14 @@ final class AppModel: ObservableObject {
             reconfigure()
         }
     }
+    /// Silent launch: when system starts BackQ as a login item, stay in the
+    /// background without showing the window. Off by default; a manual launch
+    /// still shows the window normally.
+    @Published var silentLaunch: Bool {
+        didSet {
+            defaults.set(silentLaunch, forKey: "silentLaunch")
+        }
+    }
     /// Appearance chosen from a menu: dark, light, or follow the system.
     /// Defaults to light so a fresh install keeps the restrained look.
     @Published var appearanceMode: AppearanceMode {
@@ -89,6 +97,7 @@ final class AppModel: ObservableObject {
         takeoverEnabled = defaults.object(forKey: "takeoverEnabled") as? Bool ?? true
         showStatusBar = defaults.object(forKey: "showStatusBar") as? Bool ?? false
         quitGuardEnabled = defaults.object(forKey: "quitGuardEnabled") as? Bool ?? false
+        silentLaunch = defaults.object(forKey: "silentLaunch") as? Bool ?? false
         if let raw = defaults.string(forKey: "appearanceMode"),
            let mode = AppearanceMode(rawValue: raw) {
             appearanceMode = mode
@@ -177,6 +186,12 @@ final class AppModel: ObservableObject {
         } else {
             tap.stop()
         }
+    }
+
+    /// Retry starting the event tap after the engine reported itself unavailable.
+    /// EventTapController clears its tap state on failure, so a fresh start is safe.
+    func retryEngine() {
+        reconfigure()
     }
 
     /// Standard quit only — the target app keeps its own save/confirm dialogs.

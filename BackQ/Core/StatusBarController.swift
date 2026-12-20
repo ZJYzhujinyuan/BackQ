@@ -8,6 +8,8 @@ private struct StatusBarPresentation: Equatable {
     let stateSymbol: String
     let showTitle: String
     let takeoverTitle: String
+    let retryTitle: String
+    let retryHidden: Bool
     let quitTitle: String
 }
 
@@ -26,6 +28,7 @@ final class StatusBarController: NSObject {
     private var stateItem: NSMenuItem?
     private var showItem: NSMenuItem?
     private var takeoverItem: NSMenuItem?
+    private var retryItem: NSMenuItem?
     private var quitItem: NSMenuItem?
     private var presented: StatusBarPresentation?
     private var cancellables = Set<AnyCancellable>()
@@ -62,13 +65,18 @@ final class StatusBarController: NSObject {
 
     // MARK: - State
 
+    private var isEngineUnavailable: Bool {
+        model.permission.isTrusted && model.takeoverEnabled && model.engineState == .unavailable
+    }
+
     private var stateTitle: String {
         if !model.permission.isTrusted { return lang.string("status.needsPermission") }
+        if isEngineUnavailable { return lang.string("status.unavailable") }
         return model.isActivelyIntercepting ? lang.string("status.active") : lang.string("status.paused")
     }
 
     private var stateSymbol: String {
-        if !model.permission.isTrusted { return "exclamationmark.triangle.fill" }
+        if !model.permission.isTrusted || isEngineUnavailable { return "exclamationmark.triangle.fill" }
         return model.isActivelyIntercepting ? "command" : "pause.circle"
     }
 
@@ -78,6 +86,8 @@ final class StatusBarController: NSObject {
             stateSymbol: stateSymbol,
             showTitle: lang.string("statusbar.showWindow"),
             takeoverTitle: model.takeoverEnabled ? lang.string("action.pause") : lang.string("action.enable"),
+            retryTitle: lang.string("action.retry"),
+            retryHidden: !isEngineUnavailable,
             quitTitle: lang.string("action.quitApp")
         )
     }
@@ -98,6 +108,7 @@ final class StatusBarController: NSObject {
             stateItem = nil
             showItem = nil
             takeoverItem = nil
+            retryItem = nil
             quitItem = nil
             presented = nil
         }
@@ -119,6 +130,8 @@ final class StatusBarController: NSObject {
         stateItem?.image = NSImage(systemSymbolName: next.stateSymbol, accessibilityDescription: nil)
         showItem?.title = next.showTitle
         takeoverItem?.title = next.takeoverTitle
+        retryItem?.title = next.retryTitle
+        retryItem?.isHidden = next.retryHidden
         quitItem?.title = next.quitTitle
     }
 
@@ -133,6 +146,11 @@ final class StatusBarController: NSObject {
         stateItem = state
         menu.addItem(state)
         menu.addItem(.separator())
+
+        let retry = action(lang.string("action.retry"), #selector(retryEngine))
+        retry.isHidden = !isEngineUnavailable
+        retryItem = retry
+        menu.addItem(retry)
 
         let show = action(lang.string("statusbar.showWindow"), #selector(showWindow))
         showItem = show
@@ -172,6 +190,10 @@ final class StatusBarController: NSObject {
 
     @objc private func toggleTakeover() {
         model.takeoverEnabled.toggle()
+    }
+
+    @objc private func retryEngine() {
+        model.retryEngine()
     }
 
     @objc private func quitApp() {

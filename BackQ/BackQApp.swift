@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreServices
 
 /// Window + presence plumbing for 0.2:
 /// - closing the window keeps it alive but hidden, so the process (and the ⌘Q
@@ -13,6 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var closeProxies: [ObjectIdentifier: HideOnCloseProxy] = [:]
     /// Set while terminating so the close veto cannot block quitting.
     private var isTerminating = false
+    /// While true, automatic window presentation is suppressed (silent launch
+    /// after being started at login). Cleared as soon as the user asks for the
+    /// window, e.g. by reopening the app or using the menu bar item.
+    private var suppressAutomaticWindow = false
 
     static let showWindowRequest = Notification.Name("com.julian.backq.showWindow")
 
@@ -26,19 +31,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        // 静默启动：开机自启后不显示窗口。仅在系统以登录项拉起且设置开启时生效；
+        // 手动打开应用（没有登录项启动标记）始终正常显示窗口。
+        suppressAutomaticWindow = AppModel.shared.silentLaunch && Self.launchedAsLoginItem()
+        if suppressAutomaticWindow {
+            NSApp.setActivationPolicy(.accessory)
+        } else {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+        }
 
         statusBar = StatusBarController(model: AppModel.shared, lang: LanguageManager.shared)
 
-        DispatchQueue.main.async { [weak self] in self?.installCloseProxy() }
+        DispatchQueue.main.async { [weak self] in
+            self?.installCloseProxy()
+            self?.hideMainWindowIfSuppressing()
+        }
+        // SwiftUI may create/order its scene window slightly after didFinishLaunching.
+        if suppressAutomaticWindow {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.hideMainWindowIfSuppressing()
+            }
+        }
 
         NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            DispatchQueue.main.async { self?.installCloseProxy() }
+            DispatchQueue.main.async {
+                self?.installCloseProxy()
+                self?.hideMainWindowIfSuppressing()
+            }
         }
 
         NotificationCenter.default.addObserver(
@@ -58,11 +82,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showMainWindow() {
+        suppressAutomaticWindow = false
         NSApp.setActivationPolicy(.regular)
         guard let window = mainWindow else { return }
         installCloseProxy(for: window)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Keeps the main window hidden while the process was started silently at
+    /// login. SwiftUI may try to present its scene window on launch, so this is
+    /// called after launch and whenever a window becomes key until the user
+    /// explicitly reopens the app.
+    private func hideMainWindowIfSuppressing() {
+        guard suppressAutomaticWindow, let window = mainWindow else { return }
+        installCloseProxy(for: window)
+        window.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    /// True when LaunchServices started this process as a login item
+    /// (`SMAppService.mainApp`): macOS marks the open-application AppleEvent
+    /// with `keyAELaunchedAsLogInItem` inside `keyAEPropData`.
+    private static func launchedAsLoginItem() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventID == AEEventID(kAEOpenApplication),
+              let propData = event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData)),
+              propData.enumCodeValue == OSType(keyAELaunchedAsLogInItem) else {
+            return false
+        }
+        return true
     }
 
     /// Single scene window: match SwiftUI's scene identifier instead of taking

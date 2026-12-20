@@ -76,14 +76,20 @@ struct ContentView: View {
         }
     }
 
+    private var showsEngineUnavailable: Bool {
+        permission.isTrusted && model.takeoverEnabled && model.engineState == .unavailable
+    }
+
     private var statusText: String {
         if !permission.isTrusted { return lang.string("status.needsPermission") }
+        if showsEngineUnavailable { return lang.string("status.unavailable") }
         if model.isActivelyIntercepting { return lang.string("status.active") }
         return lang.string("status.paused")
     }
 
     private var statusColor: Color {
         if !permission.isTrusted { return .gray }
+        if showsEngineUnavailable { return .red }
         return model.isActivelyIntercepting ? .green : .orange
     }
 
@@ -104,6 +110,21 @@ struct ContentView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if showsEngineUnavailable {
+                Divider().opacity(0.4)
+                HStack(spacing: 10) {
+                    Label(lang.string("status.unavailableHint"), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button(lang.string("action.retry")) {
+                        model.retryEngine()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
         }
     }
 
@@ -272,6 +293,15 @@ struct ContentView: View {
             if let error = loginItem.errorMessage {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
+
+            Divider().opacity(0.4)
+
+            // 静默启动：开机自启后不显示窗口（仅系统以登录项拉起时生效；手动打开仍正常显示窗口）。
+            settingRow(lang.string("settings.silentLaunch"), isOn: $model.silentLaunch)
+            Text(lang.string("settings.silentLaunchHint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Divider().opacity(0.4)
 

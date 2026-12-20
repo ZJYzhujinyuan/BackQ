@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3 (2026-12-20)
+
+- 新增「静默启动」选项（默认关闭）：开启后，开机自启后不显示窗口，也不占用 Dock，⌘Q 接管仍在后台工作；手动打开应用仍正常显示窗口。开关位于设置卡「开机自启」下方，16 语言文案同步（`settings.silentLaunch` / `settings.silentLaunchHint`）。
+- 修正：系统禁用事件监听（`tapDisabledByTimeout` / `tapDisabledByUserInput`）且重新启用失败时，引擎此前只上报失败、没有清理 tap / runLoopSource / 线程状态，之后 `reconfigure()` 会卡在 `guard tap == nil` 无法恢复，界面还误显示「已暂停」。现在失败分支通过 `fail()` 完整清理并停掉监听线程；界面与菜单栏显示「引擎不可用」并提供「重试」入口（`status.unavailable` / `status.unavailableHint` / `action.retry`）。
+- 修正：⌘Q 判定优先读取 keyDown 事件携带的目标进程（`.eventTargetUnixProcessID`），取不到时再回退 `NSWorkspace.frontmostApplication`，避免快速切换前台应用时的竞态。
+- 测试：把 ⌘Q 判定逻辑抽成不依赖 CoreGraphics 的纯函数 `QuitDecisionEngine`，新增 `Scripts/tests/decision/main.swift` 决策矩阵回归（37 项：精确 ⌘Q / 修饰键、全局与名单范围、排除与保护名单、自身退出保护、长按重复、接管后 1 秒防连锁退出窗口等）；`bash Scripts/run-tests.sh` 现为 208 + 10 + 37 项全部通过。
+- 修正：会话记录文案「已退出」/「Quit」改为「已发送退出请求」/「Quit requested」等（16 语言同步）；`terminate()` 返回 `true` 只代表退出请求已送达，目标应用仍可能弹出保存确认。
+- 构建：Xcode 工程 Debug / Release 均开启 `ENABLE_HARDENED_RUNTIME = YES`，与发布脚本的 `--options runtime` 保持一致；版本号 0.3.3（build 6）。
+
 ## 0.3.2 (2026-12-18)
 
 - 修正：启动时辅助功能已经授权的情况下，权限管理器仍会常驻一个 1 Hz 轮询定时器。现在 `startPolling()` 只在未授权时启动定时器；已授权启动时只安装系统通知与激活事件观察者，不再空转。`Scripts/run-tests.sh` 增加「启动即已授权 → 不启动轮询」回归检查（PermissionManager 检查 8 → 10 项）。

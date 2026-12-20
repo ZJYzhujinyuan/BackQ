@@ -19,7 +19,15 @@ swiftc -O \
   "$ROOT/Scripts/tests/permission/main.swift" \
   -o "$OUT/permission"
 
+echo "Compiling quit decision checks…"
+swiftc -O \
+  "$ROOT/BackQ/Core/EventTapController.swift" \
+  "$ROOT/Scripts/tests/decision/main.swift" \
+  -o "$OUT/decision"
+
 echo
 "$OUT/lifecycle"
 echo
 "$OUT/permission"
+echo
+"$OUT/decision"
