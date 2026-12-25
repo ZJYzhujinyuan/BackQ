@@ -9,3 +9,18 @@ xcuserdata/
 Versions/
 # Local promo-video workspace (16 GB of render output, never part of the app)
 promo/
+# Local packaging environments and signing material
+.venv/
+__pycache__/
+*.p12
+*.pfx
+*.key
+*.pem
+*.p8
+*.mobileprovision
+.env
+.env.*
+
+# Keep local handoff notes and private audit reports out of public source
+HANDOFF.md
+/Private/

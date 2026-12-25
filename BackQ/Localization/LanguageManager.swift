@@ -1,7 +1,7 @@
 import SwiftUI
 import Foundation
 
-/// 16-language localization with instant switching.
+/// Three-language localization with instant switching.
 ///
 /// - Default: follow the system display language (zh-TW/zh-HK/zh-MO map to zh-Hant).
 /// - Manual override persists in UserDefaults and reloads the matching .lproj bundle
@@ -15,28 +15,15 @@ final class LanguageManager: ObservableObject {
     }
 
     static let supported: [SupportedLanguage] = [
+        .init(code: "en", native: "English"),
         .init(code: "zh-Hans", native: "简体中文"),
         .init(code: "zh-Hant", native: "繁體中文"),
-        .init(code: "en", native: "English"),
-        .init(code: "ja", native: "日本語"),
-        .init(code: "ko", native: "한국어"),
-        .init(code: "fr", native: "Français"),
-        .init(code: "de", native: "Deutsch"),
-        .init(code: "es", native: "Español"),
-        .init(code: "pt-BR", native: "Português (Brasil)"),
-        .init(code: "it", native: "Italiano"),
-        .init(code: "ru", native: "Русский"),
-        .init(code: "ar", native: "العربية"),
-        .init(code: "th", native: "ไทย"),
-        .init(code: "vi", native: "Tiếng Việt"),
-        .init(code: "id", native: "Bahasa Indonesia"),
-        .init(code: "tr", native: "Türkçe"),
     ]
 
     /// "system" or one of the supported codes.
     @Published var selection: String {
         didSet {
-            UserDefaults.standard.set(selection, forKey: "appLanguage")
+            defaults.set(selection, forKey: "appLanguage")
             resolve()
         }
     }
@@ -46,11 +33,15 @@ final class LanguageManager: ObservableObject {
     static let shared = LanguageManager()
     @Published private(set) var effectiveCode: String = "en"
     @Published private(set) var locale: Locale = Locale(identifier: "en")
-    @Published private(set) var layoutDirection: LayoutDirection = .leftToRight
     private(set) var bundle: Bundle = .main
 
-    init() {
-        selection = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let saved = defaults.string(forKey: "appLanguage") ?? "system"
+        selection = Self.supported.contains { $0.code == saved } ? saved : "system"
+        if saved != selection { defaults.set(selection, forKey: "appLanguage") }
         resolve()
     }
 
@@ -68,29 +59,16 @@ final class LanguageManager: ObservableObject {
             bundle = .main
         }
         locale = Locale(identifier: code)
-        layoutDirection = Locale.Language(identifier: code).characterDirection == .rightToLeft
-            ? .rightToLeft
-            : .leftToRight
     }
 
-    static func matchSystemLanguage() -> String {
-        for preferred in Locale.preferredLanguages {
-            let lower = preferred.lowercased()
-            if lower.hasPrefix("zh") {
-                if lower.contains("hant") || lower.contains("tw") || lower.contains("hk") || lower.contains("mo") {
-                    return "zh-Hant"
-                }
-                return "zh-Hans"
-            }
-            if let exact = supported.first(where: { $0.code.lowercased() == lower }) {
-                return exact.code
-            }
-            let base = lower.split(separator: "-").first.map(String.init) ?? lower
-            if let match = supported.first(where: {
-                $0.code.lowercased().split(separator: "-").first.map(String.init) == base
-            }) {
-                return match.code
-            }
+    static func matchSystemLanguage(_ preferences: [String] = Locale.preferredLanguages) -> String {
+        for language in preferences {
+            let parts = language.lowercased().split(separator: "-")
+            if parts.first == "en" { return "en" }
+            guard parts.first == "zh" else { continue }
+            if parts.contains("hans") { return "zh-Hans" }
+            if parts.contains(where: { ["hant", "tw", "hk", "mo"].contains($0) }) { return "zh-Hant" }
+            return "zh-Hans"
         }
         return "en"
     }

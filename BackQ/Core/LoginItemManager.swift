@@ -1,30 +1,35 @@
 import ServiceManagement
+import Combine
 
-/// Optional launch-at-login via SMAppService. Off by default; entirely user-controlled.
 @MainActor
 final class LoginItemManager: ObservableObject {
-    @Published private(set) var isEnabled: Bool = false
-    @Published var errorMessage: String?
+    @Published private(set) var status: SMAppService.Status
+    @Published private(set) var failed = false
+    var isEnabled: Bool { status == .enabled }
+    var needsApproval: Bool { status == .requiresApproval }
 
-    init() {
-        refresh()
-    }
+    init() { status = SMAppService.mainApp.status }
 
     func refresh() {
-        isEnabled = SMAppService.mainApp.status == .enabled
+        let next = SMAppService.mainApp.status
+        guard next != status else { return }
+        status = next
+        failed = false
+    }
+
+    func openSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     func setEnabled(_ on: Bool) {
+        refresh()
+        if on && needsApproval { openSettings(); return }
+        guard on != isEnabled else { return }
         do {
-            if on {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+            if on { try SMAppService.mainApp.register() }
+            else { try SMAppService.mainApp.unregister() }
+            failed = false
+        } catch { failed = true }
         refresh()
     }
 }

@@ -29,6 +29,7 @@ struct ContentView: View {
                 .padding(.bottom, 14)
         }
         .frame(width: 480, height: 720)
+        .environment(\.locale, lang.locale)
     }
 
     /// 全窗唯一的玻璃层：悬浮在内容之上、承载主操作的底栏。
@@ -155,18 +156,19 @@ struct ContentView: View {
 
     private var runningAppsToAdd: [NSRunningApplication] {
         let listed = Set(currentList)
+        var seen = listed
         return NSWorkspace.shared.runningApplications
             .filter {
-                $0.activationPolicy == .regular
-                    && $0.bundleIdentifier != Bundle.main.bundleIdentifier
-                    && !listed.contains($0.bundleIdentifier ?? "")
+                guard $0.activationPolicy == .regular, let id = $0.bundleIdentifier,
+                      !id.isEmpty, !AppModel.protectedBundleIDs.contains(id) else { return false }
+                return seen.insert(id).inserted
             }
             .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
     }
 
     /// 系统分段控件：材质、键盘操作与 AX 状态全部交给系统。
     private var scopeSwitch: some View {
-        Picker("", selection: $rules.mode) {
+        Picker(lang.string("scope.title"), selection: $rules.mode) {
             Text(lang.string("scope.global")).tag(AppRuleStore.Mode.global)
             Text(lang.string("scope.list")).tag(AppRuleStore.Mode.list)
         }
@@ -203,8 +205,9 @@ struct ContentView: View {
                             .resizable()
                             .frame(width: 24, height: 24)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(rules.displayName(for: bundleID)).font(.callout)
-                            Text(bundleID).font(.caption2).foregroundStyle(.secondary)
+                            Text(rules.displayName(for: bundleID)).font(.callout).lineLimit(1)
+                                .help(rules.displayName(for: bundleID))
+                            Text(bundleID).lineLimit(1).truncationMode(.middle).font(.caption2).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 12)
                         Button {
@@ -214,6 +217,7 @@ struct ContentView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel(lang.string("list.remove") + " " + rules.displayName(for: bundleID))
                         .help(lang.string("list.remove"))
                     }
                 }
@@ -247,7 +251,7 @@ struct ContentView: View {
             HStack {
                 Text(lang.string("language.title")).font(.headline)
                 Spacer()
-                Picker("", selection: $lang.selection) {
+                Picker(lang.string("language.title"), selection: $lang.selection) {
                     Text(lang.string("language.system")).tag("system")
                     Divider()
                     ForEach(LanguageManager.supported) { item in
@@ -266,7 +270,7 @@ struct ContentView: View {
             Text(lang.string("settings.title")).font(.headline)
 
             settingRow(lang.string("settings.appearance")) {
-                Picker("", selection: $model.appearanceMode) {
+                Picker(lang.string("settings.appearance"), selection: $model.appearanceMode) {
                     Text(lang.string("settings.dark")).tag(AppearanceMode.dark)
                     Text(lang.string("settings.light")).tag(AppearanceMode.light)
                     Text(lang.string("settings.auto")).tag(AppearanceMode.system)
@@ -290,13 +294,17 @@ struct ContentView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if let error = loginItem.errorMessage {
-                Text(error).font(.caption).foregroundStyle(.red)
+            if loginItem.needsApproval {
+                Text(lang.string("settings.approval")).font(.caption)
+                Button(lang.string("permission.openSettings")) { loginItem.openSettings() }
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            } else if loginItem.failed || loginItem.status == .notFound {
+                Text(lang.string("settings.loginError")).font(.caption).foregroundStyle(.red)
             }
 
             Divider().opacity(0.4)
 
-            // 静默启动：开机自启后不显示窗口（仅系统以登录项拉起时生效；手动打开仍正常显示窗口）。
             settingRow(lang.string("settings.silentLaunch"), isOn: $model.silentLaunch)
             Text(lang.string("settings.silentLaunchHint"))
                 .font(.caption)
@@ -347,7 +355,7 @@ struct ContentView: View {
         HStack(spacing: 0) {
             Text(title)
             Spacer(minLength: 12)
-            Toggle("", isOn: isOn)
+            Toggle(title, isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
         }
@@ -382,11 +390,15 @@ struct ContentView: View {
 
     private var footer: some View {
         VStack(spacing: 4) {
+            Text(lang.string("about.title")).font(.headline)
+            Link(Project.url.absoluteString, destination: Project.url)
+                .font(.callout)
+                .accessibilityLabel(lang.string("about.project"))
             Text(lang.string("footer.offline"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             Text(String(format: lang.string("footer.version"),
-                        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"))
+                        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

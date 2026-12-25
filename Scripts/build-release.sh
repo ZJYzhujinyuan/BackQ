@@ -1,100 +1,106 @@
 #!/bin/bash
-# BackQ release build: arm64, shipped as a DMG (drag to Applications, no unzip step).
-#
-# Signing: Accessibility grants are bound to the code-signing requirement, so an
-# ad-hoc signature (cdhash changes on every build) invalidates the grant after
-# every upgrade. The script therefore prefers a stable local identity and only
-# falls back to ad-hoc when none exists.
-set -euo pipefail
+# Build from source. Default releases use the same public certificate as v0.3.2.
+# --dev is explicitly ad-hoc and never overwrites the distribution image.
+set -Eeuo pipefail
+trap 'echo "Release check failed at line $LINENO" >&2' ERR
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# Versioned layout: when the project lives in <workspace>/Versions/<version>/,
-# keep release artifacts in the shared <workspace>/dist/ directory.
-if [[ "$(basename "$(dirname "$ROOT")")" == "Versions" ]]; then
-  DIST="$(cd "$ROOT/../.." && pwd)/dist"
+cd "$ROOT"
+if [[ "$(basename "$(dirname "$ROOT")")" == Versions ]]; then
+  DIST="$(cd ../.. && pwd)/dist"
 else
   DIST="$ROOT/dist"
 fi
-
-xcodebuild \
-  -project "$ROOT/BackQ.xcodeproj" \
-  -scheme BackQ \
-  -configuration Release \
-  -derivedDataPath "$ROOT/build/DerivedData" \
-  build
-
-APP="$ROOT/build/DerivedData/Build/Products/Release/BackQ.app"
-
-# NOTE: no -v flag: a local self-signed identity is "not trusted" by system
-# policy but still perfectly usable for signing; -v would hide it.
-IDENTITIES="$(security find-identity -p codesigning 2>/dev/null || true)"
-IDENTITY=""
-if grep -q '"BackQ Dev"' <<<"$IDENTITIES"; then
-  IDENTITY="BackQ Dev"
-elif grep -q '"Apple Development:' <<<"$IDENTITIES"; then
-  # Exact name, including the team suffix in parentheses.
-  IDENTITY="$(grep '"Apple Development:' <<<"$IDENTITIES" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
-fi
-
-if [[ -n "$IDENTITY" ]]; then
-  echo "Signing with: $IDENTITY"
-  # Hardened runtime is required for any future notarization and is harmless here.
-  # A secure timestamp keeps the signature valid after the certificate expires.
-  if codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP" 2>/dev/null; then
-    :
-  else
-    echo "warning: timestamp unavailable, signing without it"
-    codesign --force --options runtime --sign "$IDENTITY" "$APP"
-  fi
-else
-  echo "warning: no code-signing identity found, falling back to ad-hoc"
-  codesign --force --sign - "$APP"
-fi
-
-# Never ship a bundle whose signature does not verify.
-codesign --verify --strict --verbose=2 "$APP"
-echo "Signature:"
-codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "Identifier|Format|TeamIdentifier|Signature" || true
-
-LIBS="$(lipo -archs "$APP/Contents/MacOS/BackQ")"
-if [[ "$LIBS" != "arm64" ]]; then
-  echo "error: expected arm64 only, got: $LIBS" >&2
+case "$*" in
+  "") SUFFIX="" ;;
+  --dev) SUFFIX="-dev" ;;
+  *) echo "Usage: bash Scripts/build-release.sh [--dev]" >&2; exit 2 ;;
+esac
+python3 -c 'import ds_store, mac_alias' || {
+  echo "Install Scripts/requirements-dmg.txt in a virtual environment first." >&2
   exit 1
+}
+# Public signing fingerprint, not a private key or developer's email.
+PIN=CF27584F121EB22575A0CEB02E0F0AECCFFBA3ED
+if [[ -z "$SUFFIX" ]]; then
+  COUNT="$(security find-identity -p codesigning | awk -v pin="$PIN" 'toupper($2)==pin { n++ } END {print n+0}')"
+  if [[ "$COUNT" != 1 ]]; then
+    echo "Release requires the unique BackQ Dev identity. Use --dev for a local build." >&2
+    exit 1
+  fi
 fi
 
 mkdir -p "$DIST"
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+WORK="$(mktemp -d /private/tmp/backq-build.XXXXXX)"
+MOUNT="$WORK/volume"
+PUBLISH=""
+cleanup() {
+  if [[ -f "$WORK/mounted" ]]; then
+    hdiutil detach -quiet "$MOUNT" || { echo "Detach $MOUNT before cleanup" >&2; return; }
+  fi
+  rm -rf "$WORK"
+  if [[ -n "$PUBLISH" ]]; then rm -rf "$PUBLISH"; fi
+}
+trap cleanup EXIT
+mkdir "$MOUNT"
+detach_image() {
+  hdiutil detach -quiet "$MOUNT"
+  rm -f "$WORK/mounted"
+}
 
-STAGE="$(mktemp -d)"
-cp -R "$APP" "$STAGE/BackQ.app"
-ln -s /Applications "$STAGE/Applications"
-cat > "$STAGE/How to install.txt" <<EOF
-BackQ $VERSION
+xcodebuild -quiet -project BackQ.xcodeproj -scheme BackQ -configuration Release \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$WORK/build" \
+  CODE_SIGNING_ALLOWED=NO GCC_GENERATE_DEBUGGING_SYMBOLS=NO DEBUG_INFORMATION_FORMAT= build
+APP="$WORK/build/Build/Products/Release/BackQ.app"
+VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
+BUILD="$(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")"
+VOL="BackQ $VERSION$SUFFIX"
+NAME="BackQ-$VERSION$SUFFIX-arm64.dmg"
 
-1. Drag BackQ.app onto the Applications folder in this window.
-2. Open BackQ from Applications (right-click -> Open the first time; this build is
-   signed but not notarized).
-3. Grant Accessibility permission: System Settings -> Privacy & Security ->
-   Accessibility -> enable BackQ.
+if [[ -z "$SUFFIX" ]]; then
+  if ! codesign --force --options runtime --timestamp --sign "$PIN" "$APP"; then
+    echo "Timestamp unavailable, retrying with the same identity." >&2
+    codesign --force --options runtime --timestamp=none --sign "$PIN" "$APP"
+  fi
+else
+  codesign --force --options runtime --sign - "$APP"
+fi
+verify_app() {
+  local bundle="$1" details
+  codesign --verify --strict "$bundle"
+  details="$(codesign -dv --verbose=3 "$bundle" 2>&1)"
+  grep -Eq 'flags=.*runtime' <<<"$details"
+  if [[ -z "$SUFFIX" ]]; then
+    codesign --verify --strict -R="identifier \"com.julian.backq\" and certificate leaf = H\"$PIN\"" "$bundle"
+  else
+    grep -q 'Signature=adhoc' <<<"$details"
+  fi
+  [[ "$(lipo -archs "$bundle/Contents/MacOS/BackQ")" == arm64 ]]
+  [[ "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" == "$VERSION" ]]
+  [[ "$(plutil -extract CFBundleVersion raw "$bundle/Contents/Info.plist")" == "$BUILD" ]]
+  python3 Scripts/verify-bundle.py "$bundle"
+}
+verify_app "$APP"
 
-Signed with a stable identity, so future updates keep the permission (an ad-hoc
-signature would invalidate it and require re-granting).
-Delete BackQ from Applications to uninstall completely.
-EOF
-DMG="$DIST/BackQ-$VERSION-arm64.dmg"
-rm -f "$DMG"
-hdiutil create -volname "BackQ $VERSION" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
-rm -rf "$STAGE"
+swift Scripts/installer-art.swift "$WORK"
+hdiutil create -size 128m -fs APFS -volname "$VOL" "$WORK/stage.dmg"
+hdiutil attach -readwrite -nobrowse -noautoopen -mountpoint "$MOUNT" "$WORK/stage.dmg"
+touch "$WORK/mounted"
+ditto --noextattr --noqtn "$APP" "$MOUNT/BackQ.app"
+ln -s /Applications "$MOUNT/应用程序"
+mkdir "$MOUNT/.background"
+tiffutil -cathidpicheck "$WORK/install1x.tiff" "$WORK/install2x.tiff" -out "$MOUNT/.background/install.tiff"
+python3 Scripts/installer-layout.py "$MOUNT" "$VOL"
+detach_image
 
-SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
-SIZE="$(stat -f%z "$DMG")"
-# Record the bare file name so downloaders can run `shasum -a 256 -c` next to
-# the downloaded DMG (an absolute local path would make the check fail).
-( cd "$DIST" && printf '%s  %s\n' "$SHA" "$(basename "$DMG")" > "$(basename "$DMG").sha256" )
-
-echo
-echo "Done:   $APP"
-echo "DMG:    $DMG"
-echo "Size:   $SIZE bytes"
-echo "SHA256: $SHA"
-echo "Gatekeeper note (expected until notarized):"
-spctl -a -t exec -vv "$APP" 2>&1 | sed 's/^/  /' || true
+PUBLISH="$(mktemp -d "$DIST/.staging.XXXXXX")"
+hdiutil convert "$WORK/stage.dmg" -format UDZO -o "$PUBLISH/$NAME"
+hdiutil verify -quiet "$PUBLISH/$NAME"
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$MOUNT" "$PUBLISH/$NAME"
+touch "$WORK/mounted"
+verify_app "$MOUNT/BackQ.app"
+python3 Scripts/installer-layout.py "$MOUNT" "$VOL" --verify
+detach_image
+( cd "$PUBLISH" && shasum -a 256 "$NAME" > "$NAME.sha256" && shasum -a 256 -c "$NAME.sha256" )
+mv "$PUBLISH/$NAME" "$PUBLISH/$NAME.sha256" "$DIST/"
+echo "Verified BackQ $VERSION ($BUILD), arm64, runtime. Not notarized."
+echo "DMG: $DIST/$NAME"

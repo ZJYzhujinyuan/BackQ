@@ -10,17 +10,19 @@ final class AppRuleStore: ObservableObject {
         case list
     }
 
-    @Published var mode: Mode { didSet { persist() } }
-    @Published var excludedBundleIDs: [String] { didSet { persist() } }
-    @Published var includedBundleIDs: [String] { didSet { persist() } }
+    @Published var mode: Mode { didSet { persist(); onChange?() } }
+    @Published var excludedBundleIDs: [String] { didSet { persist(); onChange?() } }
+    @Published var includedBundleIDs: [String] { didSet { persist(); onChange?() } }
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    var onChange: (() -> Void)?
     /// LaunchServices lookups are not free and SwiftUI re-evaluates every row on
     /// each render, so names and icons are resolved once per bundle ID.
     private var nameCache: [String: String] = [:]
     private var iconCache: [String: NSImage] = [:]
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         mode = Mode(rawValue: defaults.string(forKey: "ruleMode") ?? "") ?? .global
         excludedBundleIDs = defaults.stringArray(forKey: "excludedBundleIDs") ?? []
         // Well-known apps that force "hold ⌘Q to quit". Everything else can be
@@ -40,6 +42,7 @@ final class AppRuleStore: ObservableObject {
     }
 
     func add(_ bundleID: String) {
+        guard !bundleID.isEmpty else { return }
         if mode == .global {
             if !excludedBundleIDs.contains(bundleID) { excludedBundleIDs.append(bundleID) }
         } else {
@@ -48,8 +51,10 @@ final class AppRuleStore: ObservableObject {
     }
 
     func remove(_ bundleID: String) {
-        excludedBundleIDs.removeAll { $0 == bundleID }
-        includedBundleIDs.removeAll { $0 == bundleID }
+        switch mode {
+        case .global: excludedBundleIDs.removeAll { $0 == bundleID }
+        case .list: includedBundleIDs.removeAll { $0 == bundleID }
+        }
     }
 
     func displayName(for bundleID: String) -> String {

@@ -1,383 +1,293 @@
 import AppKit
 import CoreGraphics
-import os
+import Carbon.HIToolbox
 
-/// Pure start/stop bookkeeping for the event tap.
-///
-/// Every `start()` and `stop()` bumps the generation. State reports carry the
-/// generation they were produced in, and a report is only delivered while its
-/// generation is still current. That keeps a late "running" from a previous
-/// start from overwriting a newer "stopped" (and vice versa) in the UI.
-///
-/// Deliberately free of CoreGraphics/AppKit so it can be unit-tested without
-/// accessibility permission.
 struct EngineLifecycle {
-    private(set) var generation: Int = 0
+    private(set) var generation = 0
+    mutating func beginStart() -> Int { generation += 1; return generation }
+    mutating func beginStop() -> Int { generation += 1; return generation }
+    func accepts(_ value: Int) -> Bool { generation == value }
+}
 
-    mutating func beginStart() -> Int {
-        generation += 1
-        return generation
+/// Translate the *layout*, never the user's input. An IME exposes its underlying layout.
+/// The Command mapping may differ from the plain layout (e.g. Dvorak - QWERTY ⌘).
+enum QuitKey {
+    @MainActor static func current() -> Int64? {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else { return nil }
+        return resolve(source, keyboardType: UInt32(LMGetKbdType()))
     }
 
-    mutating func beginStop() -> Int {
-        generation += 1
-        return generation
-    }
-
-    /// True when `gen` still identifies the current start/stop cycle.
-    func accepts(_ gen: Int) -> Bool {
-        gen == generation
+    static func resolve(_ source: TISInputSource, keyboardType: UInt32) -> Int64? {
+        guard let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue()
+        guard let bytes = CFDataGetBytePtr(data), CFDataGetLength(data) >= MemoryLayout<UCKeyboardLayout>.size else {
+            return nil
+        }
+        return withExtendedLifetime((source, data)) {
+            let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
+            for key in UInt16(0)...127 {
+                var state: UInt32 = 0
+                var length = 0
+                var character: UniChar = 0
+                let status = UCKeyTranslate(layout, key, UInt16(kUCKeyActionDown),
+                                            UInt32(cmdKey >> 8), keyboardType,
+                                            OptionBits(kUCKeyTranslateNoDeadKeysMask),
+                                            &state, 1, &length, &character)
+                if status == noErr, length == 1, character == 113 || character == 81 {
+                    return Int64(key)
+                }
+            }
+            return nil
+        }
     }
 }
 
-/// Pure ⌘Q decision table. Deliberately free of CoreGraphics/AppKit so the
-/// whole interception matrix can be unit-tested without accessibility permission.
 struct QuitDecisionEngine {
-    enum Verdict: Equatable {
-        case passThrough     // let the system deliver the event untouched
-        case swallow         // consume the event silently
-        case intercept       // consume and send a standard quit to the target app
-        case blockSelfQuit   // consume and beep once (⌘Q on BackQ itself, guard on)
+    enum Verdict: Equatable { case passThrough, swallow, intercept, blockSelfQuit }
+    private var consumedKey: Int64?
+
+    mutating func release(_ key: Int64) {
+        if consumedKey == key { consumedKey = nil }
     }
 
-    /// Keep swallowing repeats for a moment after a takeover so a held key
-    /// cannot chain-quit the app that becomes frontmost next.
-    static let repeatWindow: Double = 1.0
-
-    private var lastInterceptAt: Double?
-
-    mutating func decide(
-        keycode: Int64,
-        command: Bool,
-        shift: Bool,
-        option: Bool,
-        control: Bool,
-        isRepeat: Bool,
-        targetBundleID: String?,
-        config: EventTapController.Config,
-        now: Double
-    ) -> Verdict {
-        // kVK_ANSI_Q == 12 is the only key BackQ ever looks at; exact ⌘Q only.
-        guard keycode == 12,
-              command, !shift, !option, !control,
-              config.enabled,
-              let bundleID = targetBundleID else {
-            return .passThrough
-        }
-
-        if bundleID == config.selfBundleID {
+    /// Laziness is intentional. Ordinary typing and repeats must not query LaunchServices.
+    mutating func decide(keycode: Int64, flags: CGEventFlags, isRepeat: Bool,
+                         config: EventTapController.Config, target: () -> String?) -> Verdict {
+        if !isRepeat { release(keycode) }
+        guard config.enabled, flags.contains(.maskCommand),
+              flags.intersection([.maskShift, .maskControl, .maskAlternate, .maskSecondaryFn]).isEmpty
+        else { return .passThrough }
+        if isRepeat { return consumedKey == keycode ? .swallow : .passThrough }
+        guard keycode == config.quitKey, let id = target(), !id.isEmpty else { return .passThrough }
+        if id == config.selfBundleID {
             guard config.blockSelfQuit else { return .passThrough }
-            return isRepeat ? .swallow : .blockSelfQuit
+            consumedKey = keycode
+            return .blockSelfQuit
         }
-
-        if config.protectedBundleIDs.contains(bundleID) {
-            return .passThrough
-        }
-
-        // Scope first, auto-repeat second: an app that is not intercepted must
-        // receive the *whole* held-key stream, otherwise its own long-press
-        // repeat-count shortcut (the reason BackQ exists) silently breaks.
-        let inScope: Bool
-        switch config.mode {
-        case .global: inScope = !config.bundleIDs.contains(bundleID)
-        case .list:   inScope = config.bundleIDs.contains(bundleID)
-        }
-        guard inScope else {
-            // Still swallow repeats briefly after an intercept: the target app
-            // just quit, this repeat may now reach a different front app and
-            // would otherwise chain-quit it.
-            if isRepeat, let last = lastInterceptAt, now - last < Self.repeatWindow {
-                return .swallow
-            }
-            return .passThrough
-        }
-
-        // Holding ⌘Q must not chain-quit apps: swallow auto-repeat silently.
-        if isRepeat { return .swallow }
-
-        lastInterceptAt = now
+        guard config.includes(id) else { return .passThrough }
+        consumedKey = keycode
         return .intercept
     }
 }
 
-/// System-wide ⌘Q interception engine.
-///
-/// Design notes:
-/// - Active filter tap on the session event stream; only keyDown events are observed.
-/// - The callback inspects exactly one combination (keycode Q + Command). Every other
-///   event passes through untouched. No keystroke content is ever read or stored.
-/// - Matching events are swallowed and the target pid is handed to `onIntercept`,
-///   which performs a *standard* quit (NSRunningApplication.terminate) on the main thread.
-/// - The tap runs on a dedicated thread so UI stalls can never delay key handling.
-final class EventTapController {
-    enum Mode: String {
-        case global
-        case list
+/// A positive but stale PID is not an invitation to quit a different foreground app.
+enum QuitTarget {
+    static func resolve<T>(_ rawPID: Int64, lookup: (pid_t) -> T?, front: () -> T?) -> T? {
+        if rawPID == 0 { return front() }
+        guard let pid = pid_t(exactly: rawPID), pid > 0 else { return nil }
+        return lookup(pid)
     }
 
-    struct Config {
-        var enabled: Bool = false
-        var mode: Mode = .global
-        /// Exclusion set in global mode, inclusion set in list mode.
-        var bundleIDs: Set<String> = []
-        var protectedBundleIDs: Set<String> = []
-        /// Our own bundle ID, so ⌘Q can optionally be blocked for BackQ itself.
-        var selfBundleID: String = Bundle.main.bundleIdentifier ?? "com.julian.backq"
-        /// "⌘Q never quits BackQ" guard. Off by default.
-        var blockSelfQuit: Bool = false
-    }
-
-    enum State {
-        case stopped
-        case running
-        case failed
-    }
-
-    /// Called on the tap thread with the pid *and* bundle ID of the app whose
-    /// ⌘Q was swallowed. The bundle ID lets the quit path verify the pid still
-    /// belongs to the same app (pids get reused).
-    var onIntercept: ((pid_t, String) -> Void)?
-    /// Called on the tap thread when ⌘Q was blocked because the target is BackQ
-    /// itself and the "⌘Q never quits BackQ" guard is on.
-    var onSelfQuitBlocked: (() -> Void)?
-    /// Always called on the main thread.
-    var onStateChange: ((State) -> Void)?
-
-    private let lock = NSLock()
-    private let logger = Logger(subsystem: "com.julian.backq", category: "tap")
-    private var config = Config()
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
-    private var threadRunLoop: CFRunLoop?
-    private var thread: Thread?
-    /// Start/stop generation bookkeeping. Every state report carries the
-    /// generation it belongs to, so a late "running" from a previous start can
-    /// never overwrite a newer "stopped" in the UI.
-    private var lifecycle = EngineLifecycle()
-    /// Pure ⌘Q decision state. Only touched on the tap thread.
-    private var decision = QuitDecisionEngine()
-
-    func updateConfig(_ newConfig: Config) {
-        lock.lock()
-        config = newConfig
-        lock.unlock()
-    }
-
-    func start() {
-        lock.lock()
-        guard tap == nil else {
-            lock.unlock()
-            return
-        }
-        let gen = lifecycle.beginStart()
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
-        guard let newTap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: backqEventTapCallback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            lock.unlock()
-            logger.error("tapCreate failed (accessibility not granted?)")
-            report(.failed, generation: gen)
-            return
-        }
-        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, newTap, 0) else {
-            lock.unlock()
-            logger.error("CFMachPortCreateRunLoopSource failed")
-            CFMachPortInvalidate(newTap)
-            report(.failed, generation: gen)
-            return
-        }
-        tap = newTap
-        runLoopSource = source
-        lock.unlock()
-
-        let worker = Thread { [weak self] in
-            guard let self else { return }
-            let runLoop = CFRunLoopGetCurrent()
-
-            // A stop() may already have happened between start() and this thread
-            // waking up. Register only if this start is still the current one.
-            self.lock.lock()
-            let alive = self.lifecycle.generation == gen && self.tap == newTap
-            if alive {
-                self.threadRunLoop = runLoop
-            }
-            self.lock.unlock()
-            guard alive else {
-                self.logger.debug("event tap thread superseded before it started")
-                return
-            }
-
-            CFRunLoopAddSource(runLoop, source, .commonModes)
-
-            // tapEnable can fail (e.g. permission revoked). Report that instead
-            // of claiming to be running.
-            CGEvent.tapEnable(tap: newTap, enable: true)
-            guard CGEvent.tapIsEnabled(tap: newTap) else {
-                self.logger.error("tapEnable failed on start")
-                self.fail(generation: gen, tap: newTap, source: source)
-                return
-            }
-            self.report(.running, generation: gen)
-            CFRunLoopRun()
-        }
-        worker.name = "com.julian.backq.eventtap"
-        worker.qualityOfService = .userInteractive
-        thread = worker
-        worker.start()
-    }
-
-    func stop() {
-        lock.lock()
-        let gen = lifecycle.beginStop()
-        let currentTap = tap
-        let source = runLoopSource
-        let runLoop = threadRunLoop
-        tap = nil
-        runLoopSource = nil
-        threadRunLoop = nil
-        thread = nil
-        lock.unlock()
-
-        if let currentTap {
-            CGEvent.tapEnable(tap: currentTap, enable: false)
-            CFMachPortInvalidate(currentTap)
-        }
-        if let source {
-            CFRunLoopSourceInvalidate(source)
-        }
-        if let runLoop {
-            CFRunLoopStop(runLoop)
-        }
-        report(.stopped, generation: gen)
-    }
-
-    /// Clears the engine after tapEnable/tapCreate failed and reports the failure
-    /// for that generation only.
-    private func fail(generation gen: Int, tap failedTap: CFMachPort, source: CFRunLoopSource) {
-        var runLoopToStop: CFRunLoop?
-        lock.lock()
-        if lifecycle.generation == gen, tap == failedTap {
-            runLoopToStop = threadRunLoop
-            tap = nil
-            runLoopSource = nil
-            threadRunLoop = nil
-            thread = nil
-        }
-        lock.unlock()
-        CFRunLoopSourceInvalidate(source)
-        CFMachPortInvalidate(failedTap)
-        if let runLoopToStop {
-            CFRunLoopStop(runLoopToStop)
-        }
-        report(.failed, generation: gen)
-    }
-
-    private func report(_ state: State, generation gen: Int) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.lock.lock()
-            let current = self.lifecycle.generation
-            self.lock.unlock()
-            guard gen == current else { return }
-            self.onStateChange?(state)
-        }
-    }
-
-    fileprivate func handle(type: CGEventType, event: CGEvent?) -> Unmanaged<CGEvent>? {
-        guard let event else { return nil }
-
-        // The system may disable a tap that stalls; re-enable immediately.
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            lock.lock()
-            let currentTap = tap
-            let currentSource = runLoopSource
-            let gen = lifecycle.generation
-            lock.unlock()
-            if let currentTap, let currentSource {
-                CGEvent.tapEnable(tap: currentTap, enable: true)
-                if CGEvent.tapIsEnabled(tap: currentTap) {
-                    logger.debug("event tap re-enabled after system disable")
-                } else {
-                    // Permission is gone or the port is dead. Clear every piece
-                    // of engine state through fail() so a later retry can start
-                    // a fresh tap instead of hitting `guard tap == nil`.
-                    logger.error("event tap could not be re-enabled; clearing engine for retry")
-                    fail(generation: gen, tap: currentTap, source: currentSource)
-                }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-
-        guard type == .keyDown else {
-            return Unmanaged.passUnretained(event)
-        }
-
-        lock.lock()
-        let cfg = config
-        lock.unlock()
-
-        let target = targetApplication(for: event)
-        let flags = event.flags
-        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-
-        let verdict = decision.decide(
-            keycode: event.getIntegerValueField(.keyboardEventKeycode),
-            command: flags.contains(.maskCommand),
-            shift: flags.contains(.maskShift),
-            option: flags.contains(.maskAlternate),
-            control: flags.contains(.maskControl),
-            isRepeat: isRepeat,
-            targetBundleID: target?.bundleIdentifier,
-            config: cfg,
-            now: CFAbsoluteTimeGetCurrent()
-        )
-
-        switch verdict {
-        case .passThrough:
-            return Unmanaged.passUnretained(event)
-        case .swallow:
-            return nil
-        case .blockSelfQuit:
-            onSelfQuitBlocked?()  // beep once, not on every repeat
-            return nil
-        case .intercept:
-            guard let target, let bundleID = target.bundleIdentifier else {
-                return Unmanaged.passUnretained(event)
-            }
-            onIntercept?(target.processIdentifier, bundleID)
-            return nil
-        }
-    }
-
-    /// The app this key event is addressed to. The event's target pid is more
-    /// accurate than `NSWorkspace.frontmostApplication` when apps switch
-    /// quickly; fall back to the frontmost app for synthetic events without one.
-    private func targetApplication(for event: CGEvent) -> NSRunningApplication? {
-        let pid = pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
-        if pid > 0,
-           let app = NSRunningApplication(processIdentifier: pid),
-           !app.isTerminated,
-           app.bundleIdentifier != nil {
-            return app
-        }
-        return NSWorkspace.shared.frontmostApplication
+    static func application(for event: CGEvent) -> NSRunningApplication? {
+        let value = event.getIntegerValueField(.eventTargetUnixProcessID)
+        let app = resolve(value, lookup: { NSRunningApplication(processIdentifier: $0) },
+                          front: { NSWorkspace.shared.frontmostApplication })
+        guard let app, app.processIdentifier > 0, !app.isTerminated,
+              let id = app.bundleIdentifier, !id.isEmpty else { return nil }
+        return app
     }
 }
 
-private func backqEventTapCallback(
-    proxy: CGEventTapProxy,
-    type: CGEventType,
-    event: CGEvent,
-    userInfo: UnsafeMutableRawPointer?
-) -> Unmanaged<CGEvent>? {
-    guard let userInfo else {
-        return Unmanaged.passUnretained(event)
+@MainActor
+protocol TapDriving: AnyObject {
+    var onStateChange: ((EventTapController.State) -> Void)? { get set }
+    var onIntercept: ((NSRunningApplication) -> Void)? { get set }
+    var onSelfQuitBlocked: (() -> Void)? { get set }
+    func apply(_ config: EventTapController.Config)
+    func stop()
+}
+
+/// Owner and all UI callbacks stay on the main actor. Every start has its own port,
+/// run loop and held-key state. A stopped session cannot send a queued quit.
+@MainActor
+final class EventTapController: TapDriving {
+    enum Mode: String { case global, list }
+    struct Config: Equatable {
+        var enabled = false
+        var quitKey: Int64?
+        var mode: Mode = .global
+        var bundleIDs: Set<String> = []
+        var protectedBundleIDs: Set<String> = []
+        var selfBundleID = Bundle.main.bundleIdentifier ?? "com.julian.backq"
+        var blockSelfQuit = false
+
+        func includes(_ id: String) -> Bool {
+            guard enabled, id != selfBundleID, !protectedBundleIDs.contains(id) else { return false }
+            return mode == .global ? !bundleIDs.contains(id) : bundleIDs.contains(id)
+        }
     }
-    let controller = Unmanaged<EventTapController>.fromOpaque(userInfo).takeUnretainedValue()
-    return controller.handle(type: type, event: event)
+    enum State { case stopped, running, failed }
+    var onIntercept: ((NSRunningApplication) -> Void)?
+    var onSelfQuitBlocked: (() -> Void)?
+    var onStateChange: ((State) -> Void)?
+    private var worker: TapWorker?
+    private var life = EngineLifecycle()
+
+    func apply(_ config: Config) {
+        guard config.enabled, config.quitKey != nil else {
+            stop()
+            if config.enabled { onStateChange?(.failed) }
+            return
+        }
+        if let worker {
+            worker.update(config)
+            return
+        }
+        let generation = life.beginStart()
+        let session = TapWorker(config: config) { [weak self] message in
+            guard let self, self.life.accepts(generation) else { return }
+            switch message {
+            case .started: self.onStateChange?(.running)
+            case .failed:
+                self.worker = nil
+                _ = self.life.beginStop()
+                self.onStateChange?(.failed)
+            case .blocked(let revision):
+                if self.worker?.accepts(revision) == true { self.onSelfQuitBlocked?() }
+            case .quit(let app, let revision):
+                if self.worker?.accepts(revision) == true { self.onIntercept?(app) }
+            }
+        }
+        worker = session
+        session.start()
+    }
+
+    func stop() {
+        _ = life.beginStop()
+        worker?.cancel()
+        worker = nil
+        onStateChange?(.stopped)
+    }
+
+    deinit { worker?.cancel() }
+}
+
+/// Only the worker thread touches the port, decision and timeout timestamp.
+/// The lock protects the config, cancellation, revision and published run loop.
+private final class TapWorker: @unchecked Sendable {
+    enum Message: Sendable {
+        case started, failed, blocked(Int), quit(NSRunningApplication, Int)
+    }
+    private let send: @MainActor @Sendable (Message) -> Void
+    private let lock = NSLock()
+    private var config: EventTapController.Config
+    private var revision = 0
+    private var cancelled = false
+    private var loop: CFRunLoop?
+    private var port: CFMachPort?
+    private var decision = QuitDecisionEngine()
+    private var lastRecovery: TimeInterval?
+
+    init(config: EventTapController.Config, send: @escaping @MainActor @Sendable (Message) -> Void) {
+        self.config = config
+        self.send = send
+    }
+
+    func update(_ value: EventTapController.Config) {
+        lock.withLock {
+            if config != value { revision += 1; config = value }
+        }
+    }
+
+    func accepts(_ value: Int) -> Bool {
+        lock.withLock { !cancelled && revision == value }
+    }
+
+    func cancel() {
+        let running = lock.withLock {
+            cancelled = true
+            return loop
+        }
+        if let running {
+            CFRunLoopPerformBlock(running, CFRunLoopMode.defaultMode.rawValue) {
+                CFRunLoopStop(CFRunLoopGetCurrent())
+            }
+            CFRunLoopWakeUp(running)
+        }
+    }
+
+    func start() {
+        let thread = Thread { [self] in run() }
+        thread.name = "com.julian.backq.eventtap"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    private func post(_ message: Message) {
+        DispatchQueue.main.async { [send] in send(message) }
+    }
+
+    private func run() {
+        defer {
+            let failed = lock.withLock {
+                loop = nil
+                let failed = !cancelled
+                cancelled = true
+                return failed
+            }
+            if failed { post(.failed) }
+        }
+        guard !lock.withLock({ cancelled }) else { return }
+        let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue)
+                 | (CGEventMask(1) << CGEventType.keyUp.rawValue)
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+            eventsOfInterest: mask, callback: { _, type, event, pointer in
+                guard let pointer else { return Unmanaged.passUnretained(event) }
+                let session = Unmanaged<TapWorker>.fromOpaque(pointer).takeUnretainedValue()
+                let consume = autoreleasepool { session.consume(type, event) }
+                return consume ? nil : Unmanaged.passUnretained(event)
+            }, userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) else { return }
+        port = tap
+        defer { CFMachPortInvalidate(tap); port = nil }
+        guard let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return }
+        defer { CFRunLoopSourceInvalidate(source) }
+        let current = CFRunLoopGetCurrent()!
+        CFRunLoopAddSource(current, source, .commonModes)
+        guard lock.withLock({ loop = current; return !cancelled }) else { return }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        guard CGEvent.tapIsEnabled(tap: tap) else { return }
+        post(.started)
+        CFRunLoopRun()
+    }
+
+    private func consume(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            let now = ProcessInfo.processInfo.systemUptime
+            decision = QuitDecisionEngine()
+            guard type == .tapDisabledByTimeout, let port,
+                  !lock.withLock({ cancelled }), now - (lastRecovery ?? -.infinity) >= 1 else {
+                CFRunLoopStop(CFRunLoopGetCurrent())
+                return false
+            }
+            lastRecovery = now
+            CGEvent.tapEnable(tap: port, enable: true)
+            if !CGEvent.tapIsEnabled(tap: port) { CFRunLoopStop(CFRunLoopGetCurrent()) }
+            return false
+        }
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        if type == .keyUp { decision.release(key); return false }
+        guard type == .keyDown else { return false }
+        let (cfg, version, inactive) = lock.withLock { (config, revision, cancelled) }
+        guard !inactive else { return false }
+        var app: NSRunningApplication?
+        let verdict = decision.decide(keycode: key, flags: event.flags,
+                                      isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+                                      config: cfg) {
+            app = QuitTarget.application(for: event)
+            return app?.bundleIdentifier
+        }
+        switch verdict {
+        case .passThrough: return false
+        case .swallow: return true
+        case .blockSelfQuit:
+            guard accepts(version) else { return false }
+            post(.blocked(version))
+        case .intercept:
+            guard let app, accepts(version) else { return false }
+            post(.quit(app, version))
+        }
+        return true
+    }
 }

@@ -1,4 +1,6 @@
 import Foundation
+import CoreGraphics
+import Carbon.HIToolbox
 
 // Pure ⌘Q decision matrix checks (no accessibility permission required).
 // Run via: bash Scripts/run-tests.sh
@@ -24,6 +26,7 @@ func baseConfig(mode: EventTapController.Mode = .global,
                 enabled: Bool = true) -> EventTapController.Config {
     var config = EventTapController.Config()
     config.enabled = enabled
+    config.quitKey = 12
     config.mode = mode
     config.bundleIDs = bundleIDs
     config.protectedBundleIDs = protected
@@ -40,19 +43,14 @@ func verdict(_ engine: inout QuitDecisionEngine,
              option: Bool = false,
              control: Bool = false,
              target: String? = "com.example.app",
-             isRepeat: Bool = false,
-             now: Double = 1000) -> QuitDecisionEngine.Verdict {
-    engine.decide(
-        keycode: keycode,
-        command: command,
-        shift: shift,
-        option: option,
-        control: control,
-        isRepeat: isRepeat,
-        targetBundleID: target,
-        config: config,
-        now: now
-    )
+             isRepeat: Bool = false) -> QuitDecisionEngine.Verdict {
+    var flags: CGEventFlags = []
+    if command { flags.insert(.maskCommand) }
+    if shift { flags.insert(.maskShift) }
+    if option { flags.insert(.maskAlternate) }
+    if control { flags.insert(.maskControl) }
+    return engine.decide(keycode: keycode, flags: flags, isRepeat: isRepeat,
+                         config: config, target: { target })
 }
 
 print("QuitDecisionEngine")
@@ -114,9 +112,9 @@ do {
 do {
     let config = baseConfig()
     var engine = QuitDecisionEngine()
-    expect(verdict(&engine, config: config, now: 100) == .intercept, "in-scope first press intercepts")
-    expect(verdict(&engine, config: config, isRepeat: true, now: 100.2) == .swallow, "in-scope repeat swallowed")
-    expect(verdict(&engine, config: config, isRepeat: true, now: 105) == .swallow,
+    expect(verdict(&engine, config: config) == .intercept, "in-scope first press intercepts")
+    expect(verdict(&engine, config: config, isRepeat: true) == .swallow, "in-scope repeat swallowed")
+    expect(verdict(&engine, config: config, isRepeat: true) == .swallow,
            "in-scope repeat is swallowed even long after the intercept")
 }
 
@@ -137,48 +135,60 @@ do {
            "self repeat is swallowed silently when guard is on")
 }
 
-// 7. Post-intercept protection against a repeat landing on a newly frontmost,
-//    out-of-scope app.
+// 7. A new physical press owns its entire repeat sequence, with no timeout.
 do {
-    let config = baseConfig(mode: .global, bundleIDs: ["com.example.next"])
-    var engine = QuitDecisionEngine()
-    expect(verdict(&engine, config: config, target: "com.example.quit", now: 100) == .intercept,
-           "first app intercepts before frontmost changes")
-    expect(verdict(&engine, config: config, target: "com.example.next", isRepeat: true, now: 100.5) == .swallow,
-           "out-of-scope repeat within 1s of intercept is swallowed")
-    expect(verdict(&engine, config: config, target: "com.example.next", isRepeat: true, now: 100.99) == .swallow,
-           "out-of-scope repeat just inside 1s window is swallowed")
-    expect(verdict(&engine, config: config, target: "com.example.next", isRepeat: true, now: 101.0) == .passThrough,
-           "out-of-scope repeat at 1s is passed through")
-    expect(verdict(&engine, config: config, target: "com.example.next", isRepeat: false, now: 100.5) == .passThrough,
-           "non-repeat on out-of-scope app is never swallowed")
+    var e = QuitDecisionEngine()
+    let cfg = baseConfig(bundleIDs: ["B"])
+    expect(verdict(&e, config: cfg, target: "A") == .intercept, "A starts a press")
+    let held = (0..<100).map { _ in verdict(&e, config: cfg, target: "B", isRepeat: true) }
+    expect(held.allSatisfy { $0 == .swallow }, "long hold never leaks to B")
+    e.release(12)
+    expect(verdict(&e, config: cfg, target: "B") == .passThrough, "new B press is independent")
+    expect(verdict(&e, config: cfg, target: "B", isRepeat: true) == .passThrough, "all B repeats pass")
+    expect(verdict(&e, config: cfg, target: "A") == .intercept, "A starts again")
+    expect(verdict(&e, config: cfg, target: "B") == .passThrough, "new B press recovers a lost keyUp")
+    expect(verdict(&e, config: cfg, target: "B", isRepeat: true) == .passThrough, "no stale swallow")
+    expect(verdict(&e, config: cfg, target: "A") == .intercept, "fresh press works")
+    expect(verdict(&e, config: cfg, target: "C") == .intercept, "next fresh press works immediately")
 }
 
-// 8. Only real intercepts arm the repeat window; presses that pass through do not.
+// 8. Resolution is lazy and a stale PID never falls back to another process.
 do {
-    let config = baseConfig(mode: .global, bundleIDs: ["com.example.next"])
-    var engine = QuitDecisionEngine()
-    expect(verdict(&engine, config: config, target: "com.example.quit", now: 100) == .intercept,
-           "intercept arms the repeat window")
-    expect(verdict(&engine, config: config, shift: true, target: "com.example.other", now: 100.5) == .passThrough,
-           "⌘⇧Q passes through during the window")
-    expect(verdict(&engine, config: config, target: "com.example.next", isRepeat: true, now: 100.75) == .swallow,
-           "window is still measured from the last real intercept")
-    expect(verdict(&engine, config: config, target: "com.example.other", now: 101.2) == .intercept,
-           "new in-scope press after the window intercepts again")
+    var e = QuitDecisionEngine()
+    let cfg = baseConfig()
+    var lookups = 0
+    for _ in 0..<1000 {
+        _ = e.decide(keycode: 0, flags: [], isRepeat: false, config: cfg) { lookups += 1; return "A" }
+    }
+    let fn = e.decide(keycode: 12, flags: [.maskCommand, .maskSecondaryFn],
+                      isRepeat: false, config: cfg) { lookups += 1; return "A" }
+    expect(fn == .passThrough && lookups == 0, "ordinary keys and Fn+Command+Q never query apps")
+    expect(e.decide(keycode: 12, flags: [.maskCommand, .maskAlphaShift],
+                    isRepeat: false, config: cfg) { "A" } == .intercept, "Caps Lock does not change shortcuts")
+    for id: Int64 in [1, -1, Int64.max, Int64.min] {
+        let target = QuitTarget.resolve(id, lookup: { _ in nil }, front: { "B" })
+        expect(target == nil, "invalid or unresolved pid cannot retarget B")
+    }
+    expect(QuitTarget.resolve(0, lookup: { _ in "A" }, front: { "B" }) == "B", "missing PID only")
+    expect(QuitTarget.resolve(1, lookup: { _ in "A" }, front: { "B" }) == "A", "explicit PID wins")
 }
 
-// 9. Another in-scope app can still be quit immediately (not a repeat).
-do {
-    let config = baseConfig(mode: .global)
-    var engine = QuitDecisionEngine()
-    expect(verdict(&engine, config: config, target: "com.example.a", now: 200) == .intercept,
-           "first app intercepts")
-    expect(verdict(&engine, config: config, target: "com.example.a", isRepeat: true, now: 200.1) == .swallow,
-           "its repeat is swallowed")
-    expect(verdict(&engine, config: config, target: "com.example.b", now: 200.2) == .intercept,
-           "fresh press on another in-scope app intercepts")
+// 9. Exercise the actual macOS layout tables without changing the active input source.
+for (suffix, expected) in [("US", 12), ("ABC", 12), ("French", 0), ("Dvorak", 7), ("DVORAK-QWERTYCMD", 12)] {
+    let filter = [kTISPropertyInputSourceID as String: "com.apple.keylayout." + suffix] as CFDictionary
+    let choices = TISCreateInputSourceList(filter, true).takeRetainedValue() as! [TISInputSource]
+    var cfg = baseConfig()
+    cfg.quitKey = choices.first.flatMap { QuitKey.resolve($0, keyboardType: 40) }
+    expect(cfg.quitKey == Int64(expected), "Command Q mapping: " + suffix)
+    var e = QuitDecisionEngine()
+    expect(verdict(&e, config: cfg, keycode: Int64(expected)) == .intercept, "layout-specific Q works")
+    if expected != 12 {
+        expect(verdict(&e, config: cfg, keycode: 12) == .passThrough, "physical ANSI Q passes in " + suffix)
+    }
 }
-
+var unknown = baseConfig()
+unknown.quitKey = nil
+var engine = QuitDecisionEngine()
+expect(verdict(&engine, config: unknown) == .passThrough, "unknown layout is never guessed")
 print(failures == 0 ? "PASS (\(checks) checks)" : "FAILED (\(failures)/\(checks) checks)")
 exit(failures == 0 ? 0 : 1)

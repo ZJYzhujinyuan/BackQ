@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import os
+import Carbon.HIToolbox
 
 /// Central coordinator: wires permission state, user rules and the event tap,
 /// and performs standard quits. All state lives in memory or local UserDefaults.
@@ -53,9 +53,7 @@ final class AppModel: ObservableObject {
             reconfigure()
         }
     }
-    /// Silent launch: when system starts BackQ as a login item, stay in the
-    /// background without showing the window. Off by default; a manual launch
-    /// still shows the window normally.
+    /// Hide the window on cold launch only. Reopening always shows settings.
     @Published var silentLaunch: Bool {
         didSet {
             defaults.set(silentLaunch, forKey: "silentLaunch")
@@ -73,18 +71,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var sessionCount: Int = 0
     @Published private(set) var recentEvents: [QuitEvent] = []
 
-    let permission = PermissionManager()
-    let rules = AppRuleStore()
+    let permission: PermissionManager
+    let rules: AppRuleStore
     let loginItem = LoginItemManager()
-
-    /// Shared instance so the AppDelegate (window/status-bar plumbing) and the
-    /// SwiftUI scene operate on the same model.
-    static let shared = AppModel()
-
-    private let tap = EventTapController()
-    private let defaults = UserDefaults.standard
-    private let logger = Logger(subsystem: "com.julian.backq", category: "engine")
-    private var cancellables = Set<AnyCancellable>()
+    private let tap: TapDriving
+    private let defaults: UserDefaults
+    private var quitKey: Int64?
+    private var observers = Set<AnyCancellable>()
 
     /// Never intercept ourselves or core system processes.
     static let protectedBundleIDs: Set<String> = [
@@ -93,7 +86,20 @@ final class AppModel: ObservableObject {
         "com.apple.dock",
     ]
 
-    init() {
+    convenience init() {
+        self.init(defaults: .standard, permission: PermissionManager(),
+                  tap: EventTapController(), quitKey: QuitKey.current())
+        permission.startPolling()
+        observeSystemChanges()
+        applyAppearance()
+    }
+
+    init(defaults: UserDefaults, permission: PermissionManager, tap: TapDriving, quitKey: Int64?) {
+        self.defaults = defaults
+        self.permission = permission
+        self.tap = tap
+        self.quitKey = quitKey
+        rules = AppRuleStore(defaults: defaults)
         takeoverEnabled = defaults.object(forKey: "takeoverEnabled") as? Bool ?? true
         showStatusBar = defaults.object(forKey: "showStatusBar") as? Bool ?? false
         quitGuardEnabled = defaults.object(forKey: "quitGuardEnabled") as? Bool ?? false
@@ -109,51 +115,42 @@ final class AppModel: ObservableObject {
             appearanceMode = .light
         }
 
-        tap.onIntercept = { [weak self] pid, bundleID in
-            DispatchQueue.main.async {
-                self?.performQuit(pid: pid, expectedBundleID: bundleID)
-            }
-        }
-        tap.onSelfQuitBlocked = { [weak self] in
-            DispatchQueue.main.async {
-                // Audible feedback: the key was recognized but deliberately ignored.
-                NSSound.beep()
-                self?.logger.info("blocked ⌘Q for BackQ itself (quit guard on)")
-            }
-        }
+        tap.onIntercept = { [weak self] app in self?.performQuit(app) }
+        tap.onSelfQuitBlocked = { NSSound.beep() }
         tap.onStateChange = { [weak self] state in
-            guard let self else { return }
             switch state {
-            case .running: self.engineState = .running
-            case .stopped: self.engineState = .stopped
-            case .failed: self.engineState = .unavailable
+            case .running: self?.engineState = .running
+            case .stopped: self?.engineState = .stopped
+            case .failed: self?.engineState = .unavailable
             }
-            self.logger.info("engine state: \(String(describing: state), privacy: .public)")
         }
-
-        permission.$isTrusted
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.reconfigure()
-            }
-            .store(in: &cancellables)
-
-        rules.objectWillChange
-            .sink { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.reconfigure()
-                }
-            }
-            .store(in: &cancellables)
-
-        permission.startPolling()
-        if !permission.isTrusted {
-            permission.promptSystemDialog()
-        }
-        reconfigure()
-        applyAppearance()
-        logger.info("BackQ launched, accessibility trusted=\(self.permission.isTrusted)")
+        // @Published delivers during willSet. Reading isTrusted here would use the old value.
+        permission.$isTrusted.removeDuplicates().sink { [weak self] trusted in
+            self?.reconfigure(trusted: trusted)
+        }.store(in: &observers)
+        rules.onChange = { [weak self] in self?.reconfigure() }
     }
+
+    private func observeSystemChanges() {
+        DistributedNotificationCenter.default().publisher(
+            for: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
+        ).receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.refreshLayout()
+        }.store(in: &observers)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: DispatchQueue.main).sink { [weak self] _ in
+                self?.retryEngine()
+            }.store(in: &observers)
+    }
+
+    func refreshLayout() {
+        let key = QuitKey.current()
+        guard key != quitKey else { return }
+        quitKey = key
+        reconfigure()
+    }
+
+    func stop() { tap.stop() }
 
     /// Drives the whole app (window chrome, popovers, menu bar item menus).
     func applyAppearance() {
@@ -172,39 +169,39 @@ final class AppModel: ObservableObject {
         takeoverEnabled && permission.isTrusted && engineState == .running
     }
 
-    private func reconfigure() {
+    private func configuration(trusted: Bool) -> EventTapController.Config {
         var config = EventTapController.Config()
-        config.enabled = takeoverEnabled && permission.isTrusted
+        config.enabled = takeoverEnabled && trusted
+        config.quitKey = quitKey
         config.mode = rules.mode == .global ? .global : .list
         config.bundleIDs = rules.activeBundleIDs
         config.protectedBundleIDs = Self.protectedBundleIDs
         config.selfBundleID = Bundle.main.bundleIdentifier ?? "com.julian.backq"
         config.blockSelfQuit = quitGuardEnabled
-        tap.updateConfig(config)
-        if config.enabled {
-            tap.start()
-        } else {
-            tap.stop()
-        }
+        return config
     }
 
-    /// Retry starting the event tap after the engine reported itself unavailable.
-    /// EventTapController clears its tap state on failure, so a fresh start is safe.
+    private func reconfigure(trusted: Bool? = nil) {
+        tap.apply(configuration(trusted: trusted ?? permission.isTrusted))
+    }
+
     func retryEngine() {
+        permission.refresh()
+        quitKey = QuitKey.current()
+        tap.stop()
         reconfigure()
     }
 
-    /// Standard quit only — the target app keeps its own save/confirm dialogs.
-    /// forceTerminate is intentionally never used.
-    private func performQuit(pid: pid_t, expectedBundleID: String) {
-        // `terminate()` is asynchronous, so the pid may already have been reused
-        // by another app between the key press and this call. Never quit a
-        // process that is no longer the one the user aimed at.
-        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
-        guard app.bundleIdentifier == expectedBundleID else {
-            logger.error("skipped quit: pid \(pid) no longer belongs to \(expectedBundleID, privacy: .public)")
-            return
-        }
+    /// Keep the original running application, not just its PID. A reused PID
+    /// (including another launch of the same bundle) must not become a target.
+    private func performQuit(_ original: NSRunningApplication) {
+        guard takeoverEnabled, permission.isTrusted, !original.isTerminated,
+              let expectedBundleID = original.bundleIdentifier,
+              configuration(trusted: true).includes(expectedBundleID),
+              let app = NSRunningApplication(processIdentifier: original.processIdentifier),
+              !app.isTerminated, app.isEqual(original),
+              app.bundleIdentifier == expectedBundleID, app.launchDate == original.launchDate
+        else { return }
 
         let name = app.localizedName ?? expectedBundleID
         let success = app.terminate()
@@ -219,6 +216,5 @@ final class AppModel: ObservableObject {
         if recentEvents.count > 30 {
             recentEvents.removeLast(recentEvents.count - 30)
         }
-        logger.info("intercepted ⌘Q → \(name, privacy: .public), terminate=\(success)")
     }
 }
